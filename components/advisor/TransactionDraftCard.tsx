@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useState, useRef, useEffect } from 'react'
 import { motion } from 'framer-motion'
 import { CheckCircle2, Loader2, X, Pencil } from 'lucide-react'
 import { TransactionDraft, AccountName, FlowType } from '@/types'
@@ -12,20 +12,30 @@ import { useCategories } from '@/hooks/useCategories'
 
 interface Props {
   draft: TransactionDraft
-  onSaved: () => void
+  onSaved: (savedDraft?: TransactionDraft) => void
   saved?: boolean
+  label?: string
   onDiscard?: () => void
 }
 
 const ACCOUNTS = Object.keys(ACCOUNT_LABELS) as AccountName[]
 
-export function TransactionDraftCard({ draft, onSaved, saved: initialSaved, onDiscard }: Props) {
+export function TransactionDraftCard({ draft, onSaved, saved: initialSaved, label, onDiscard }: Props) {
   const { categories, emojiMap } = useCategories()
   const [currentDraft, setCurrentDraft] = useState<TransactionDraft>(draft)
   const [saving, setSaving] = useState(false)
   const [saved, setSaved] = useState(initialSaved ?? false)
   const [error, setError] = useState('')
   const [isEditing, setIsEditing] = useState(false)
+  const savingRef = useRef(false)
+  const savedRef = useRef(Boolean(initialSaved))
+
+  useEffect(() => {
+    if (initialSaved) {
+      setSaved(true)
+      savedRef.current = true
+    }
+  }, [initialSaved])
 
   const FLOW_LABELS: Record<string, string> = {
     EXPENSE: '💸 Pengeluaran',
@@ -37,22 +47,28 @@ export function TransactionDraftCard({ draft, onSaved, saved: initialSaved, onDi
   const topCategories = categories.filter((c) => !c.parent_category)
 
   async function handleSave() {
+    if (savedRef.current || savingRef.current || saved) {
+      return
+    }
     if (!currentDraft.amount || currentDraft.amount <= 0) {
       setError('Nominal harus lebih dari 0')
       return
     }
 
+    savingRef.current = true
     setSaving(true)
     setError('')
     try {
       await insertClientTransaction(currentDraft)
       triggerRefresh()
+      savedRef.current = true
       setSaved(true)
       setIsEditing(false)
-      onSaved()
+      onSaved(currentDraft)
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Gagal menyimpan transaksi')
     } finally {
+      savingRef.current = false
       setSaving(false)
     }
   }
@@ -64,10 +80,17 @@ export function TransactionDraftCard({ draft, onSaved, saved: initialSaved, onDi
       className="mt-2.5 bg-amber-50/60 dark:bg-slate-900/90 rounded-2xl border-2 border-dashed border-amber-300 dark:border-amber-500/50 overflow-hidden shadow-xs"
     >
       {/* Header */}
-      <div className="px-4 py-2.5 border-b border-amber-200/60 dark:border-amber-500/30 flex items-center justify-between bg-amber-100/40 dark:bg-amber-950/20">
-        <span className="text-amber-900 dark:text-amber-200 text-xs font-bold uppercase tracking-wider">
-          Konfirmasi Draft Transaksi
-        </span>
+      <div className="px-4 py-2.5 border-b border-amber-200/60 dark:border-amber-500/30 flex items-center justify-between gap-2 bg-amber-100/40 dark:bg-amber-950/20">
+        <div className="flex items-center gap-2 min-w-0">
+          <span className="text-amber-900 dark:text-amber-200 text-xs font-bold uppercase tracking-wider truncate">
+            Konfirmasi Draft Transaksi
+          </span>
+          {label && (
+            <span className="shrink-0 text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-200/80 dark:bg-amber-900/60 text-amber-900 dark:text-amber-200">
+              {label}
+            </span>
+          )}
+        </div>
         {!saved && (
           <div className="flex items-center gap-1.5">
             <button

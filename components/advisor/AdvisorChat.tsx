@@ -3,7 +3,7 @@
 import { useState, useRef, useEffect } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { Send, Loader2, Bot, User, Trash2, Cloud, CloudCheck } from 'lucide-react'
-import { ChatMessage } from '@/types'
+import { ChatMessage, TransactionDraft } from '@/types'
 import { TransactionDraftCard } from './TransactionDraftCard'
 import { cn } from '@/lib/utils'
 
@@ -24,6 +24,23 @@ const INITIAL_WELCOME: ChatMessage = {
   timestamp: new Date(),
 }
 
+function getMessageDrafts(msg: ChatMessage): TransactionDraft[] {
+  if (Array.isArray(msg.drafts) && msg.drafts.length > 0) {
+    return msg.drafts
+  }
+  if (msg.draft) {
+    return [msg.draft]
+  }
+  return []
+}
+
+function getMessageDraftsSaved(msg: ChatMessage, count: number): boolean[] {
+  if (Array.isArray(msg.drafts_saved) && msg.drafts_saved.length > 0) {
+    return Array.from({ length: count }, (_, idx) => Boolean(msg.drafts_saved?.[idx]))
+  }
+  return Array.from({ length: count }, () => Boolean(msg.saved))
+}
+
 export function AdvisorChat() {
   const [messages, setMessages] = useState<ChatMessage[]>([INITIAL_WELCOME])
   const [input, setInput] = useState('')
@@ -31,6 +48,11 @@ export function AdvisorChat() {
   const [isSyncing, setIsSyncing] = useState(true)
   const bottomRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLTextAreaElement>(null)
+  const persistPromisesRef = useRef<Map<string, Promise<string | null>>>(new Map())
+  const persistedIdsRef = useRef<Map<string, string>>(new Map())
+  const draftProgressRef = useRef<
+    Map<string, { drafts: TransactionDraft[]; draftsSaved: boolean[] }>
+  >(new Map())
 
   // 1. Load history from Cloud API (with localStorage auto-migration)
   useEffect(() => {
@@ -43,15 +65,26 @@ export function AdvisorChat() {
 
         if (data.messages && Array.isArray(data.messages) && data.messages.length > 0) {
           if (active) {
-            const restored = data.messages.map((m: any) => ({
-              id: m.id ? String(m.id) : Date.now().toString(),
-              role: m.role,
-              type: m.type || 'TEXT',
-              content: m.content || '',
-              draft: m.draft || undefined,
-              saved: m.saved || false,
-              timestamp: new Date(m.created_at || m.timestamp || Date.now()),
-            }))
+            const restored: ChatMessage[] = data.messages.map((m: any) => {
+              const idStr = m.id ? String(m.id) : Date.now().toString()
+              const drafts =
+                Array.isArray(m.drafts) && m.drafts.length > 0 ? m.drafts : undefined
+              const draftsSaved = Array.isArray(m.drafts_saved)
+                ? m.drafts_saved.map(Boolean)
+                : undefined
+              return {
+                id: idStr,
+                dbId: m.id ? String(m.id) : undefined,
+                role: m.role,
+                type: m.type || 'TEXT',
+                content: m.content || '',
+                draft: m.draft || undefined,
+                drafts,
+                drafts_saved: draftsSaved,
+                saved: m.saved || false,
+                timestamp: new Date(m.created_at || m.timestamp || Date.now()),
+              }
+            })
             setMessages(restored)
           }
         } else {
@@ -109,6 +142,9 @@ export function AdvisorChat() {
   async function handleResetChat() {
     if (!confirm('Hapus seluruh riwayat percakapan AI Advisor di akun cloud ini?')) return
     const fresh = [{ ...INITIAL_WELCOME, timestamp: new Date() }]
+    persistPromisesRef.current.clear()
+    persistedIdsRef.current.clear()
+    draftProgressRef.current.clear()
     setMessages(fresh)
     localStorage.removeItem(STORAGE_KEY)
     try {
@@ -120,12 +156,19 @@ export function AdvisorChat() {
 
   function buildContextHistory(allMsgs: ChatMessage[]) {
     return allMsgs.slice(-10).map(m => {
-      if (m.role === 'assistant' && m.type === 'TRANSACTION' && m.draft) {
-        const isSaved = m.saved ? 'TELAH DISIMPAN KE BUKU KAS' : 'SELESAI DITAMPILKAN'
-        const amt = m.draft.amount?.toLocaleString('id-ID') ?? '0'
-        return {
-          role: 'assistant',
-          content: `[SISTEM: Transaksi "${m.draft.description}" (${m.draft.flow_type}) Rp ${amt} ${isSaved}. Jangan proses ulang transaksi ini.] ${m.content || ''}`,
+      if (m.role === 'assistant' && m.type === 'TRANSACTION') {
+        const drafts = getMessageDrafts(m)
+        if (drafts.length > 0) {
+          const savedFlags = getMessageDraftsSaved(m, drafts.length)
+          const summaries = drafts.map((d, idx) => {
+            const isSaved = savedFlags[idx] ? 'TELAH DISIMPAN KE BUKU KAS' : 'SELESAI DITAMPILKAN'
+            const amt = d.amount?.toLocaleString('id-ID') ?? '0'
+            return `Transaksi "${d.description}" (${d.flow_type}) Rp ${amt} ${isSaved}`
+          })
+          return {
+            role: 'assistant',
+            content: `[SISTEM: ${summaries.join('; ')}. Jangan proses ulang transaksi ini.] ${m.content || ''}`,
+          }
         }
       }
       return {
@@ -135,15 +178,107 @@ export function AdvisorChat() {
     })
   }
 
-  async function persistToCloud(msg: ChatMessage) {
+  function persistToCloud(msg: ChatMessage): Promise<string | null> {
+    const promise = (async () => {
+      try {
+        const res = await fetch('/api/advisor/chat', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ message: msg }),
+        })
+        if (!res.ok) return null
+        const data = await res.json()
+        const dbId = data?.message?.id ? String(data.message.id) : null
+        if (dbId) {
+          persistedIdsRef.current.set(msg.id, dbId)
+          setMessages(prev =>
+            prev.map(m => (m.id === msg.id ? { ...m, dbId } : m))
+          )
+        }
+        return dbId
+      } catch (e) {
+        console.warn('Gagal sync pesan ke cloud:', e)
+        return null
+      }
+    })()
+    persistPromisesRef.current.set(msg.id, promise)
+    return promise
+  }
+
+  async function handleDraftSaved(
+    msg: ChatMessage,
+    draftIdx: number,
+    savedDraft?: TransactionDraft
+  ) {
+    const existingEntry = draftProgressRef.current.get(msg.id)
+    const baseDrafts = existingEntry?.drafts ?? getMessageDrafts(msg)
+    const count = Math.max(baseDrafts.length, draftIdx + 1)
+    const baseSaved = existingEntry?.draftsSaved ?? getMessageDraftsSaved(msg, count)
+
+    const nextDraftsSaved = [...baseSaved]
+    nextDraftsSaved[draftIdx] = true
+
+    const nextDrafts = baseDrafts.map((d, i) =>
+      i === draftIdx && savedDraft ? savedDraft : d
+    )
+    const allSaved = nextDraftsSaved.length > 0 && nextDraftsSaved.every(Boolean)
+
+    draftProgressRef.current.set(msg.id, {
+      drafts: nextDrafts,
+      draftsSaved: nextDraftsSaved,
+    })
+
+    setMessages(prev =>
+      prev.map(m => {
+        if (m.id !== msg.id) return m
+        return {
+          ...m,
+          draft:
+            m.draft && (!m.drafts || m.drafts.length <= 1)
+              ? (savedDraft ?? m.draft)
+              : m.draft,
+          drafts: m.drafts ? nextDrafts : m.drafts,
+          drafts_saved: nextDraftsSaved,
+          saved: allSaved,
+        }
+      })
+    )
+
     try {
+      let targetId = msg.dbId ?? persistedIdsRef.current.get(msg.id) ?? null
+      if (!targetId && persistPromisesRef.current.has(msg.id)) {
+        targetId = await persistPromisesRef.current.get(msg.id)!
+      }
+      if (!targetId) {
+        targetId = msg.id
+      }
+
+      const latest = draftProgressRef.current.get(msg.id) ?? {
+        drafts: nextDrafts,
+        draftsSaved: nextDraftsSaved,
+      }
+      const latestAllSaved =
+        latest.draftsSaved.length > 0 && latest.draftsSaved.every(Boolean)
+
+      const payload: Record<string, unknown> = {
+        id: targetId,
+        saved: latestAllSaved,
+        drafts_saved: latest.draftsSaved,
+      }
+      if (msg.drafts && msg.drafts.length > 0) {
+        payload.drafts = latest.drafts
+      }
+      if (msg.draft && (!msg.drafts || msg.drafts.length <= 1) && latest.drafts[0]) {
+        payload.draft = latest.drafts[0]
+      }
+
       await fetch('/api/advisor/chat', {
-        method: 'POST',
+        method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ message: msg }),
+        body: JSON.stringify(payload),
       })
     } catch (e) {
-      console.warn('Gagal sync pesan ke cloud:', e)
+      console.warn('Gagal memperbarui status simpan draft ke cloud:', e)
     }
   }
 
@@ -176,12 +311,25 @@ export function AdvisorChat() {
       })
       const data = await res.json()
 
+      const normalizedDrafts: TransactionDraft[] | undefined =
+        Array.isArray(data.drafts) && data.drafts.length > 0
+          ? data.drafts
+          : data.draft
+            ? [data.draft]
+            : undefined
+
       const aiMsg: ChatMessage = {
         id: (Date.now() + 1).toString(),
         role: 'assistant',
         type: data.type ?? 'TEXT',
         content: data.content ?? '',
-        draft: data.draft,
+        draft:
+          normalizedDrafts && normalizedDrafts.length === 1
+            ? (data.draft ?? normalizedDrafts[0])
+            : undefined,
+        drafts: normalizedDrafts,
+        drafts_saved: normalizedDrafts ? normalizedDrafts.map(() => false) : undefined,
+        saved: false,
         timestamp: new Date(),
       }
       setMessages(prev => [...prev, aiMsg])
@@ -269,18 +417,29 @@ export function AdvisorChat() {
                 {msg.content}
               </div>
 
-              {/* Render TransactionDraftCard if message has draft */}
-              {msg.type === 'TRANSACTION' && msg.draft && (
-                <TransactionDraftCard
-                  draft={msg.draft}
-                  onSaved={() => {
-                    setMessages(prev =>
-                      prev.map(m => m.id === msg.id ? { ...m, saved: true } : m)
-                    )
-                  }}
-                  saved={msg.saved}
-                />
-              )}
+              {/* Render TransactionDraftCard(s) if message has drafts or legacy draft */}
+              {msg.type === 'TRANSACTION' && (() => {
+                const drafts = getMessageDrafts(msg)
+                if (drafts.length === 0) return null
+                const savedFlags = getMessageDraftsSaved(msg, drafts.length)
+                return (
+                  <div className="space-y-2">
+                    {drafts.map((draftItem, idx) => (
+                      <TransactionDraftCard
+                        key={`${msg.id}-draft-${idx}`}
+                        draft={draftItem}
+                        label={
+                          drafts.length > 1
+                            ? `Transaksi ${idx + 1} dari ${drafts.length}`
+                            : undefined
+                        }
+                        saved={savedFlags[idx]}
+                        onSaved={(savedDraft) => handleDraftSaved(msg, idx, savedDraft)}
+                      />
+                    ))}
+                  </div>
+                )
+              })()}
             </div>
           </div>
         ))}

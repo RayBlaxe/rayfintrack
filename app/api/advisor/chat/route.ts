@@ -74,6 +74,8 @@ export async function POST(request: NextRequest) {
         type: m.type || 'TEXT',
         content: m.content || '',
         draft: m.draft || null,
+        drafts: Array.isArray(m.drafts) ? m.drafts : null,
+        drafts_saved: Array.isArray(m.drafts_saved) ? m.drafts_saved.map(Boolean) : null,
         saved: m.saved || false,
         created_at: m.timestamp ? new Date(m.timestamp).toISOString() : new Date().toISOString()
       }))
@@ -103,6 +105,8 @@ export async function POST(request: NextRequest) {
       type: message.type || 'TEXT',
       content: message.content || '',
       draft: message.draft || null,
+      drafts: Array.isArray(message.drafts) ? message.drafts : null,
+      drafts_saved: Array.isArray(message.drafts_saved) ? message.drafts_saved.map(Boolean) : null,
       saved: message.saved || false,
       created_at: message.timestamp ? new Date(message.timestamp).toISOString() : new Date().toISOString()
     }
@@ -122,6 +126,75 @@ export async function POST(request: NextRequest) {
     }
 
     return NextResponse.json({ message: data })
+  } catch (error: any) {
+    return NextResponse.json({ error: error.message }, { status: 500 })
+  }
+}
+
+// PATCH: Perbarui status simpan (dan hasil edit draft) pada satu pesan milik pengguna
+export async function PATCH(request: NextRequest) {
+  try {
+    const user = await getAuthUser()
+    if (!user) {
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+    }
+
+    const body = await request.json()
+    const id = typeof body.id === 'string' ? body.id.trim() : ''
+    if (!id) {
+      return NextResponse.json({ error: 'Missing message id' }, { status: 400 })
+    }
+
+    const updates: Record<string, unknown> = {}
+    if (typeof body.saved === 'boolean') {
+      updates.saved = body.saved
+    }
+    if (Array.isArray(body.drafts_saved)) {
+      updates.drafts_saved = body.drafts_saved.map(Boolean)
+    }
+    if (Array.isArray(body.drafts)) {
+      updates.drafts = body.drafts
+    }
+    if (body.draft && typeof body.draft === 'object' && !Array.isArray(body.draft)) {
+      updates.draft = body.draft
+    }
+
+    if (Object.keys(updates).length === 0) {
+      return NextResponse.json({ error: 'No fields to update' }, { status: 400 })
+    }
+
+    const admin = getAdmin()
+    const { data, error } = await admin
+      .from('chat_messages')
+      .update(updates)
+      .eq('id', id)
+      .eq('user_id', user.id)
+      .select()
+      .single()
+
+    if (!error && data) {
+      return NextResponse.json({ message: data })
+    }
+
+    // Fallback update di user_metadata bila tabel / kolom belum tersedia
+    const currentHistory = Array.isArray(user.user_metadata?.chat_history)
+      ? user.user_metadata.chat_history
+      : []
+    const matchIndex = currentHistory.findIndex((m: any) => String(m.id) === id)
+    if (matchIndex !== -1) {
+      const updatedMsg = { ...currentHistory[matchIndex], ...updates }
+      const updatedHistory = [...currentHistory]
+      updatedHistory[matchIndex] = updatedMsg
+      await admin.auth.admin.updateUserById(user.id, {
+        user_metadata: {
+          ...user.user_metadata,
+          chat_history: updatedHistory,
+        },
+      })
+      return NextResponse.json({ message: updatedMsg, fallback: true })
+    }
+
+    return NextResponse.json({ error: error?.message || 'Message not found' }, { status: 404 })
   } catch (error: any) {
     return NextResponse.json({ error: error.message }, { status: 500 })
   }
