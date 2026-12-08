@@ -24,7 +24,7 @@ export function useAccounts() {
 
   useEffect(() => {
     load()
-    const unsub = subscribeToRefresh(load)
+    const unsub = subscribeToRefresh(load, ['accounts', 'transactions'])
     return unsub
   }, [load])
 

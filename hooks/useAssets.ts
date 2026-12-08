@@ -23,7 +23,7 @@ export function useAssets() {
 
   useEffect(() => {
     load()
-    const unsub = subscribeToRefresh(load)
+    const unsub = subscribeToRefresh(load, ['assets'])
     return unsub
   }, [load])
 

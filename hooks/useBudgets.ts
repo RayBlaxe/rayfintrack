@@ -40,7 +40,7 @@ export function useBudgets(date: Date) {
 
   useEffect(() => {
     load()
-    const unsub = subscribeToRefresh(load)
+    const unsub = subscribeToRefresh(load, ['budgets'])
     return unsub
   }, [load])
 

@@ -1,16 +1,79 @@
 'use client'
 
-import { useState, useMemo } from 'react'
+import { useState, useMemo, useEffect, useCallback } from 'react'
 import { motion } from 'framer-motion'
 import { ShieldCheck, AlertTriangle, PieChart, TrendingUp, Wallet, ArrowUpRight, ArrowDownRight } from 'lucide-react'
+import {
+  BarChart,
+  Bar,
+  XAxis,
+  YAxis,
+  CartesianGrid,
+  Tooltip,
+  ResponsiveContainer,
+} from 'recharts'
 import { RealtimeProvider } from '@/components/dashboard/RealtimeProvider'
 import { Header } from '@/components/layout/Header'
 import { MonthPicker } from '@/components/shared/MonthPicker'
 import { useTransactions } from '@/hooks/useTransactions'
 import { useAccounts } from '@/hooks/useAccounts'
 import { useAssets } from '@/hooks/useAssets'
-import { formatRupiah, formatRupiahCompact } from '@/lib/formatters'
+import {
+  formatRupiah,
+  formatRupiahCompact,
+  getMonthYearKey,
+  getStartOfMonth,
+  getEndOfMonth,
+} from '@/lib/formatters'
 import { CREDIT_CARD_ACCOUNTS, CATEGORY_EMOJI, CATEGORY_COLORS } from '@/lib/constants'
+import { fetchTransactions } from '@/lib/queries'
+import { subscribeToRefresh } from '@/lib/realtimeEvents'
+import { Transaction } from '@/types'
+
+interface CashflowPoint {
+  key: string
+  label: string
+  pemasukan: number
+  pengeluaran: number
+}
+
+function CashflowTooltip({
+  active,
+  payload,
+  label,
+}: {
+  active?: boolean
+  payload?: Array<{ dataKey?: string; value?: number }>
+  label?: string
+}) {
+  if (!active || !payload?.length) return null
+  const pemasukan = Number(payload.find((p) => p.dataKey === 'pemasukan')?.value ?? 0)
+  const pengeluaran = Number(payload.find((p) => p.dataKey === 'pengeluaran')?.value ?? 0)
+
+  return (
+    <div className="bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-xl shadow-xl p-3 text-xs space-y-1.5">
+      <p className="font-bold text-slate-900 dark:text-slate-100">{label}</p>
+      <div className="flex items-center justify-between gap-4">
+        <span className="flex items-center gap-1.5 text-slate-600 dark:text-slate-400">
+          <span className="h-2 w-2 rounded-full bg-emerald-500" />
+          Pemasukan
+        </span>
+        <span className="font-mono font-bold text-emerald-600 dark:text-emerald-400">
+          {formatRupiah(pemasukan)}
+        </span>
+      </div>
+      <div className="flex items-center justify-between gap-4">
+        <span className="flex items-center gap-1.5 text-slate-600 dark:text-slate-400">
+          <span className="h-2 w-2 rounded-full bg-rose-500" />
+          Pengeluaran
+        </span>
+        <span className="font-mono font-bold text-rose-600 dark:text-rose-400">
+          {formatRupiah(pengeluaran)}
+        </span>
+      </div>
+    </div>
+  )
+}
 
 // Categorization helper for 50/30/20
 const NEEDS_CATEGORIES = new Set([
@@ -36,6 +99,67 @@ export default function InsightsPage() {
   const { transactions, loading: txLoading } = useTransactions({ date, limit: 500 })
   const { accounts, loading: accLoading } = useAccounts()
   const { assets } = useAssets()
+
+  // 6-month cashflow ending this month
+  const [cashflowTx, setCashflowTx] = useState<Transaction[]>([])
+  const [cashflowLoading, setCashflowLoading] = useState(true)
+
+  const sixMonthRange = useMemo(() => {
+    const now = new Date()
+    const months = Array.from({ length: 6 }, (_, idx) => {
+      const d = new Date(now.getFullYear(), now.getMonth() - (5 - idx), 1)
+      return {
+        key: getMonthYearKey(d),
+        label: d.toLocaleDateString('id-ID', { month: 'short', timeZone: 'Asia/Jakarta' }),
+        date: d,
+      }
+    })
+    return {
+      months,
+      startDate: getStartOfMonth(months[0].date),
+      endDate: getEndOfMonth(months[months.length - 1].date),
+    }
+  }, [])
+
+  const loadCashflow = useCallback(async () => {
+    try {
+      const data = await fetchTransactions(sixMonthRange.startDate, sixMonthRange.endDate)
+      setCashflowTx(data)
+    } catch {
+      // keep previous cashflow state on transient error
+    } finally {
+      setCashflowLoading(false)
+    }
+  }, [sixMonthRange.startDate, sixMonthRange.endDate])
+
+  useEffect(() => {
+    loadCashflow()
+    const unsub = subscribeToRefresh(loadCashflow, ['transactions'])
+    return unsub
+  }, [loadCashflow])
+
+  const cashflowData = useMemo<CashflowPoint[]>(() => {
+    const buckets = new Map<string, CashflowPoint>()
+    for (const m of sixMonthRange.months) {
+      buckets.set(m.key, { key: m.key, label: m.label, pemasukan: 0, pengeluaran: 0 })
+    }
+    for (const tx of cashflowTx) {
+      const key = tx.transaction_date.slice(0, 7)
+      const bucket = buckets.get(key)
+      if (!bucket) continue
+      if (tx.flow_type === 'INCOME') {
+        bucket.pemasukan += Number(tx.amount)
+      } else if (tx.flow_type === 'EXPENSE') {
+        bucket.pengeluaran += Number(tx.amount)
+      }
+    }
+    return Array.from(buckets.values())
+  }, [sixMonthRange.months, cashflowTx])
+
+  const hasCashflowData = useMemo(
+    () => cashflowData.some((d) => d.pemasukan > 0 || d.pengeluaran > 0),
+    [cashflowData]
+  )
 
   // 1. Kas Likuid & Runway
   const totalLiquidCash = useMemo(() => {
@@ -182,6 +306,82 @@ export default function InsightsPage() {
             </div>
           </div>
         </div>
+
+        {/* Cashflow 6 Bulan */}
+        <section className="p-5 sm:p-6 rounded-3xl bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 shadow-sm space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-base font-bold text-slate-900 dark:text-slate-50 flex items-center gap-2">
+              <TrendingUp className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+              <span>Cashflow 6 Bulan</span>
+            </h2>
+            <div className="flex items-center gap-4 text-xs font-semibold text-slate-600 dark:text-slate-400">
+              <span className="flex items-center gap-1.5">
+                <span className="h-2.5 w-2.5 rounded-full bg-emerald-500" />
+                Pemasukan
+              </span>
+              <span className="flex items-center gap-1.5">
+                <span className="h-2.5 w-2.5 rounded-full bg-rose-500" />
+                Pengeluaran
+              </span>
+            </div>
+          </div>
+
+          {cashflowLoading ? (
+            <div className="h-[240px] rounded-2xl bg-slate-100 dark:bg-slate-800/60 animate-pulse" />
+          ) : !hasCashflowData ? (
+            <div className="h-[240px] flex items-center justify-center text-slate-400 text-sm">
+              Belum ada data pemasukan atau pengeluaran dalam 6 bulan terakhir.
+            </div>
+          ) : (
+            <div className="h-[240px] w-full">
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart
+                  data={cashflowData}
+                  margin={{ top: 8, right: 8, left: -8, bottom: 0 }}
+                  barGap={4}
+                >
+                  <CartesianGrid
+                    strokeDasharray="3 3"
+                    vertical={false}
+                    stroke="#94a3b8"
+                    strokeOpacity={0.2}
+                  />
+                  <XAxis
+                    dataKey="label"
+                    tick={{ fontSize: 11, fill: '#94a3b8' }}
+                    axisLine={false}
+                    tickLine={false}
+                  />
+                  <YAxis
+                    tickFormatter={(v: number) => formatRupiahCompact(v)}
+                    tick={{ fontSize: 11, fill: '#94a3b8' }}
+                    axisLine={false}
+                    tickLine={false}
+                    width={68}
+                  />
+                  <Tooltip
+                    content={<CashflowTooltip />}
+                    cursor={{ fill: 'rgba(148, 163, 184, 0.1)' }}
+                  />
+                  <Bar
+                    dataKey="pemasukan"
+                    name="Pemasukan"
+                    fill="#10b981"
+                    radius={[6, 6, 0, 0]}
+                    maxBarSize={24}
+                  />
+                  <Bar
+                    dataKey="pengeluaran"
+                    name="Pengeluaran"
+                    fill="#f43f5e"
+                    radius={[6, 6, 0, 0]}
+                    maxBarSize={24}
+                  />
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+          )}
+        </section>
 
         {/* Grafik Batang Pos Pengeluaran (Post Graph) */}
         <section className="p-5 sm:p-6 rounded-3xl bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 shadow-sm space-y-5">

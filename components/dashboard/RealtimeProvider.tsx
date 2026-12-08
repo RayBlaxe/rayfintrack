@@ -26,14 +26,50 @@ export function RealtimeProvider({ children }: { children: React.ReactNode }) {
         'postgres_changes',
         { event: '*', schema: 'public', table: 'transactions' },
         () => {
-          triggerRefresh()
+          triggerRefresh('transactions')
+          triggerRefresh('accounts')
         }
       )
       .on(
         'postgres_changes',
-        { event: 'UPDATE', schema: 'public', table: 'accounts' },
+        { event: '*', schema: 'public', table: 'accounts' },
         () => {
-          triggerRefresh()
+          triggerRefresh('accounts')
+        }
+      )
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'budgets' },
+        () => {
+          triggerRefresh('budgets')
+        }
+      )
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'goals' },
+        () => {
+          triggerRefresh('goals')
+        }
+      )
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'assets' },
+        () => {
+          triggerRefresh('assets')
+        }
+      )
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'recurring_bills' },
+        () => {
+          triggerRefresh('bills')
+        }
+      )
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'bill_payments' },
+        () => {
+          triggerRefresh('bills')
         }
       )
       .subscribe((status: string) => {

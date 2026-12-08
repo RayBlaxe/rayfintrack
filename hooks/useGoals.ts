@@ -23,7 +23,7 @@ export function useGoals() {
 
   useEffect(() => {
     load()
-    const unsub = subscribeToRefresh(load)
+    const unsub = subscribeToRefresh(load, ['goals'])
     return unsub
   }, [load])
 

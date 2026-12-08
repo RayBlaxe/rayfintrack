@@ -44,7 +44,7 @@ export function useTransactions(options: UseTransactionsOptions = {}) {
 
   useEffect(() => {
     load()
-    const unsub = subscribeToRefresh(load)
+    const unsub = subscribeToRefresh(load, ['transactions'])
     return unsub
   }, [load])
 

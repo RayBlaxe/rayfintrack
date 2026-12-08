@@ -1,22 +1,65 @@
 'use client'
-import { useState, useRef } from 'react'
+import { useState, useRef, useMemo } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
-import { Camera, Image as ImageIcon, Loader2, RefreshCw, CheckCircle2 } from 'lucide-react'
+import { Camera, Image as ImageIcon, Loader2, RefreshCw, CheckCircle2, AlertTriangle } from 'lucide-react'
 import { ScanResult } from '@/types'
 import { ACCOUNT_LABELS, CATEGORY_EMOJI } from '@/lib/constants'
-import { formatRupiah } from '@/lib/formatters'
 import { insertClientTransaction } from '@/lib/queries'
 import { triggerRefresh } from '@/lib/realtimeEvents'
+import { useCategories } from '@/hooks/useCategories'
+import { useAccounts } from '@/hooks/useAccounts'
+
+function getTodayWib(): string {
+  return new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Jakarta' })
+}
+
+function formatNumberWithSeparators(value: number): string {
+  if (!Number.isFinite(value) || value <= 0) return ''
+  return new Intl.NumberFormat('id-ID').format(Math.round(value))
+}
 
 export default function ScannerPage() {
   const cameraInputRef = useRef<HTMLInputElement>(null)
   const galleryInputRef = useRef<HTMLInputElement>(null)
+  const lastPickerRef = useRef<'camera' | 'gallery'>('gallery')
+
+  const { categories, emojiMap } = useCategories()
+  const { accounts } = useAccounts()
+
   const [preview, setPreview] = useState<string | null>(null)
   const [scanning, setScanning] = useState(false)
   const [result, setResult] = useState<ScanResult | null>(null)
   const [saving, setSaving] = useState(false)
   const [saved, setSaved] = useState(false)
   const [error, setError] = useState('')
+
+  // Editable form state populated from OCR result
+  const [merchantName, setMerchantName] = useState('')
+  const [amount, setAmount] = useState<number>(0)
+  const [category, setCategory] = useState('Lainnya')
+  const [sourceAccount, setSourceAccount] = useState('OTHER')
+  const [transactionDate, setTransactionDate] = useState<string>(getTodayWib)
+  const [description, setDescription] = useState('')
+
+  const topCategories = useMemo(
+    () => categories.filter((c) => !c.parent_category),
+    [categories]
+  )
+
+  const accountOptions = useMemo(() => {
+    const names = accounts.length > 0
+      ? accounts.map((a) => a.account_name as string)
+      : Object.keys(ACCOUNT_LABELS)
+    if (sourceAccount && !names.includes(sourceAccount)) {
+      return [...names, sourceAccount]
+    }
+    return names
+  }, [accounts, sourceAccount])
+
+  const hasCurrentCategory = useMemo(
+    () => topCategories.some((c) => c.name === category),
+    [topCategories, category]
+  )
 
   function handleFileChange(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0]
@@ -41,7 +84,16 @@ export default function ScannerPage() {
         setError(data.error)
         return
       }
-      setResult(data as ScanResult)
+      const scanned = data as ScanResult
+      setResult(scanned)
+      setMerchantName(scanned.merchant_name ?? '')
+      setAmount(Number(scanned.amount) || 0)
+      setCategory(scanned.category || 'Lainnya')
+      setSourceAccount(scanned.source_account || accounts[0]?.account_name || 'OTHER')
+      setTransactionDate(
+        scanned.transaction_date ? scanned.transaction_date.slice(0, 10) : getTodayWib()
+      )
+      setDescription(scanned.description || scanned.merchant_name || '')
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Gagal memproses gambar')
     } finally {
@@ -49,18 +101,28 @@ export default function ScannerPage() {
     }
   }
 
+  function handleAmountChange(raw: string) {
+    const digits = raw.replace(/\D/g, '')
+    setAmount(digits ? Number(digits) : 0)
+  }
+
   async function handleSave() {
     if (!result) return
+    if (!amount || amount <= 0) {
+      setError('Nominal belanja harus lebih dari 0')
+      return
+    }
     setSaving(true)
+    setError('')
     try {
       await insertClientTransaction({
-        description: result.description || result.merchant_name || 'Transaksi dari scan',
-        amount: result.amount,
-        category: result.category,
-        source_account: result.source_account,
+        description: description.trim() || merchantName.trim() || 'Transaksi dari scan',
+        amount,
+        category: category || 'Lainnya',
+        source_account: sourceAccount || 'OTHER',
         flow_type: 'EXPENSE',
-        transaction_date: result.transaction_date,
-        merchant_name: result.merchant_name,
+        transaction_date: transactionDate || getTodayWib(),
+        merchant_name: merchantName.trim() || null,
       })
       triggerRefresh()
       setSaved(true)
@@ -76,8 +138,21 @@ export default function ScannerPage() {
     setResult(null)
     setSaved(false)
     setError('')
+    setMerchantName('')
+    setAmount(0)
+    setCategory('Lainnya')
+    setSourceAccount('OTHER')
+    setTransactionDate(getTodayWib())
+    setDescription('')
     if (cameraInputRef.current) cameraInputRef.current.value = ''
     if (galleryInputRef.current) galleryInputRef.current.value = ''
+  }
+
+  function handleRetakePhoto() {
+    reset()
+    const target =
+      lastPickerRef.current === 'camera' ? cameraInputRef.current : galleryInputRef.current
+    target?.click()
   }
 
   const confidenceColor = result?.confidence === 'HIGH' ? '#CCFF00'
@@ -128,7 +203,10 @@ export default function ScannerPage() {
                 <motion.button
                   whileTap={{ scale: 0.97 }}
                   type="button"
-                  onClick={() => cameraInputRef.current?.click()}
+                  onClick={() => {
+                    lastPickerRef.current = 'camera'
+                    cameraInputRef.current?.click()
+                  }}
                   className="flex items-center justify-center gap-2 py-3 px-3 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow-md transition-colors"
                 >
                   <Camera className="h-4 w-4" />
@@ -138,7 +216,10 @@ export default function ScannerPage() {
                 <motion.button
                   whileTap={{ scale: 0.97 }}
                   type="button"
-                  onClick={() => galleryInputRef.current?.click()}
+                  onClick={() => {
+                    lastPickerRef.current = 'gallery'
+                    galleryInputRef.current?.click()
+                  }}
                   className="flex items-center justify-center gap-2 py-3 px-3 rounded-2xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-900 dark:text-slate-100 font-bold text-xs border border-slate-200 dark:border-slate-700 transition-colors"
                 >
                   <ImageIcon className="h-4 w-4 text-emerald-500" />
@@ -191,34 +272,127 @@ export default function ScannerPage() {
               </span>
             </div>
 
-            <div className="px-5 py-4 space-y-3">
-              <div className="flex items-center justify-between">
-                <span className="text-slate-500 dark:text-slate-400 text-sm">Total Belanja</span>
-                <span className="text-rose-600 dark:text-rose-400 text-xl font-black font-mono">{formatRupiah(result.amount)}</span>
+            {result.confidence === 'LOW' && (
+              <div className="mx-5 mt-4 flex items-start gap-2.5 rounded-2xl border border-amber-300/80 dark:border-amber-700/60 bg-amber-50 dark:bg-amber-950/30 px-3.5 py-3">
+                <AlertTriangle className="h-4 w-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+                <p className="text-xs font-medium text-amber-800 dark:text-amber-300">
+                  Hasil scan kurang yakin, mohon periksa kembali sebelum menyimpan
+                </p>
               </div>
-              {result.merchant_name && (
-                <div className="flex items-center justify-between">
-                  <span className="text-slate-500 dark:text-slate-400 text-sm">Merchant / Toko</span>
-                  <span className="text-slate-900 dark:text-slate-100 font-semibold text-sm">{result.merchant_name}</span>
+            )}
+
+            <div className="px-5 py-4 space-y-3.5">
+              {/* Total Belanja */}
+              <div className="space-y-1">
+                <label className="text-xs font-semibold text-slate-500 dark:text-slate-400">
+                  Total Belanja
+                </label>
+                <div className="relative flex items-center">
+                  <span className="absolute left-3.5 text-sm font-bold font-mono text-slate-400 dark:text-slate-500">
+                    Rp
+                  </span>
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    disabled={saving || saved}
+                    value={formatNumberWithSeparators(amount)}
+                    onChange={(e) => handleAmountChange(e.target.value)}
+                    placeholder="0"
+                    className="w-full pl-10 pr-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-900 text-rose-600 dark:text-rose-400 text-lg font-black font-mono focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 disabled:opacity-60"
+                  />
                 </div>
-              )}
-              <div className="flex items-center justify-between">
-                <span className="text-slate-500 dark:text-slate-400 text-sm">Kategori</span>
-                <span className="text-slate-900 dark:text-slate-100 font-medium text-sm">
-                  {CATEGORY_EMOJI[result.category] ?? '📦'} {result.category}
-                </span>
               </div>
-              <div className="flex items-center justify-between">
-                <span className="text-slate-500 dark:text-slate-400 text-sm">Sumber Akun</span>
-                <span className="text-slate-900 dark:text-slate-100 font-medium text-sm">{ACCOUNT_LABELS[result.source_account] ?? result.source_account}</span>
+
+              {/* Merchant / Toko */}
+              <div className="space-y-1">
+                <label className="text-xs font-semibold text-slate-500 dark:text-slate-400">
+                  Merchant / Toko
+                </label>
+                <input
+                  type="text"
+                  disabled={saving || saved}
+                  value={merchantName}
+                  onChange={(e) => setMerchantName(e.target.value)}
+                  placeholder="Nama toko / merchant"
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-900 text-slate-900 dark:text-slate-100 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 disabled:opacity-60"
+                />
               </div>
-              <div className="flex items-center justify-between">
-                <span className="text-slate-500 dark:text-slate-400 text-sm">Tanggal</span>
-                <span className="text-slate-900 dark:text-slate-100 font-medium text-sm font-mono">{result.transaction_date}</span>
+
+              {/* Kategori & Tanggal */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="space-y-1">
+                  <label className="text-xs font-semibold text-slate-500 dark:text-slate-400">
+                    Kategori
+                  </label>
+                  <select
+                    disabled={saving || saved}
+                    value={category}
+                    onChange={(e) => setCategory(e.target.value)}
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-900 text-slate-900 dark:text-slate-100 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 disabled:opacity-60"
+                  >
+                    {topCategories.map((c) => (
+                      <option key={c.name} value={c.name}>
+                        {c.emoji || emojiMap[c.name] || CATEGORY_EMOJI[c.name] || '📦'} {c.name}
+                      </option>
+                    ))}
+                    {!hasCurrentCategory && category && (
+                      <option value={category}>
+                        {emojiMap[category] || CATEGORY_EMOJI[category] || '📦'} {category}
+                      </option>
+                    )}
+                  </select>
+                </div>
+
+                <div className="space-y-1">
+                  <label className="text-xs font-semibold text-slate-500 dark:text-slate-400">
+                    Tanggal
+                  </label>
+                  <input
+                    type="date"
+                    disabled={saving || saved}
+                    value={transactionDate}
+                    onChange={(e) => setTransactionDate(e.target.value)}
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-900 text-slate-900 dark:text-slate-100 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 disabled:opacity-60"
+                  />
+                </div>
+              </div>
+
+              {/* Sumber Akun */}
+              <div className="space-y-1">
+                <label className="text-xs font-semibold text-slate-500 dark:text-slate-400">
+                  Sumber Akun
+                </label>
+                <select
+                  disabled={saving || saved}
+                  value={sourceAccount}
+                  onChange={(e) => setSourceAccount(e.target.value)}
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-900 text-slate-900 dark:text-slate-100 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 disabled:opacity-60"
+                >
+                  {accountOptions.map((acc) => (
+                    <option key={acc} value={acc}>
+                      {ACCOUNT_LABELS[acc] ?? acc}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              {/* Deskripsi */}
+              <div className="space-y-1">
+                <label className="text-xs font-semibold text-slate-500 dark:text-slate-400">
+                  Deskripsi
+                </label>
+                <input
+                  type="text"
+                  disabled={saving || saved}
+                  value={description}
+                  onChange={(e) => setDescription(e.target.value)}
+                  placeholder="Catatan transaksi..."
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-900 text-slate-900 dark:text-slate-100 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 disabled:opacity-60"
+                />
               </div>
             </div>
 
-            <div className="px-5 pb-5">
+            <div className="px-5 pb-5 space-y-2.5">
               {saved ? (
                 <div className="flex items-center justify-center gap-2 py-3.5 bg-emerald-50 dark:bg-emerald-950/30 rounded-2xl border border-emerald-200 dark:border-emerald-800">
                   <CheckCircle2 className="h-5 w-5 text-emerald-600 dark:text-emerald-400" />
@@ -226,6 +400,7 @@ export default function ScannerPage() {
                 </div>
               ) : (
                 <button
+                  type="button"
                   onClick={handleSave}
                   disabled={saving}
                   className="w-full py-3.5 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white dark:bg-emerald-500 dark:hover:bg-emerald-600 dark:text-slate-950 font-bold flex items-center justify-center gap-2 shadow-md transition-all disabled:opacity-50"
@@ -234,6 +409,16 @@ export default function ScannerPage() {
                   {saving ? 'Menyimpan...' : '✅ Simpan Transaksi'}
                 </button>
               )}
+
+              <button
+                type="button"
+                onClick={handleRetakePhoto}
+                disabled={saving}
+                className="w-full py-3 rounded-2xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 font-bold text-sm flex items-center justify-center gap-2 border border-slate-200 dark:border-slate-700 transition-colors disabled:opacity-50"
+              >
+                <RefreshCw className="h-4 w-4" />
+                <span>Ulangi Foto</span>
+              </button>
             </div>
           </motion.div>
         )}
