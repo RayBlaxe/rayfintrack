@@ -16,7 +16,7 @@ type LogoResolution =
   | { kind: 'monogram' }
 
 const SIZE_MAP: Record<NonNullable<BankLogoProps['size']>, { box: string; icon: string; text: string }> = {
-  sm: { box: 'w-8 h-8 rounded-xl', icon: 'w-4 h-4', text: 'text-[11px]' },
+  sm: { box: 'w-9 h-9 rounded-xl', icon: 'w-4 h-4', text: 'text-[11px]' },
   md: { box: 'w-11 h-11 rounded-[14px]', icon: 'w-5 h-5', text: 'text-xs' },
   lg: { box: 'w-12 h-12 rounded-2xl', icon: 'w-5 h-5', text: 'text-sm' },
   xl: { box: 'w-14 h-14 rounded-[18px]', icon: 'w-6 h-6', text: 'text-base' },
@@ -110,7 +110,7 @@ export function BankLogo({ name, className = '', size = 'md' }: BankLogoProps) {
     return (
       <div
         className={cn(
-          'relative inline-flex shrink-0 items-center justify-center overflow-hidden p-[11%] select-none',
+          'relative inline-flex shrink-0 items-center justify-center overflow-hidden p-[9%] select-none',
           sizeToken.box,
           IMAGE_TILE_BASE,
           className
