@@ -8,6 +8,7 @@ import { HeroCard } from '@/components/dashboard/HeroCard'
 import { DailyBudgetCard } from '@/components/dashboard/DailyBudgetCard'
 import { MenuGrid } from '@/components/dashboard/MenuGrid'
 import { NeedsWantsSavings } from '@/components/dashboard/NeedsWantsSavings'
+import { UpcomingBillsCard } from '@/components/dashboard/UpcomingBillsCard'
 import { CalendarHeatmap } from '@/components/dashboard/CalendarHeatmap'
 import { HealthScore } from '@/components/dashboard/HealthScore'
 import { RecentTransactions } from '@/components/dashboard/RecentTransactions'
@@ -20,6 +21,7 @@ import { useTransactions } from '@/hooks/useTransactions'
 import { useDashboardMetrics } from '@/hooks/useDashboardMetrics'
 import { useDailyExpenses } from '@/hooks/useDailyExpenses'
 import { useDailyBudgetSettings } from '@/hooks/useDailyBudgetSettings'
+import { useRecurringBills } from '@/hooks/useRecurringBills'
 import { NEEDS_CATEGORIES, WANTS_CATEGORIES } from '@/lib/constants'
 import { compute503020, computeFinancialHealthScore } from '@/lib/financialEngine'
 import { getPersonalLiabilities } from '@/lib/liabilities'
@@ -35,12 +37,41 @@ export default function DashboardPage() {
   const { transactions, refetch: refetchTransactions } = useTransactions({ date, limit: 200 })
   const { dailyExpenses } = useDailyExpenses(date)
   const { settings: dailySettings } = useDailyBudgetSettings()
-  const metrics = useDashboardMetrics(accounts, budgets as any, transactions, date, assets)
+  const { bills, payments } = useRecurringBills()
 
   // Today's figures (WIB timezone)
   const todayStr = useMemo(() => {
     return new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Jakarta' })
   }, [])
+
+  // Unpaid active recurring bills due in the current Asia/Jakarta month
+  const unpaidBillsThisMonth = useMemo(() => {
+    const currentJakartaMonth = todayStr.slice(0, 7)
+    return bills
+      .filter((bill) => {
+        if (bill.status !== 'ACTIVE') return false
+        const billDueDate = bill.due_date.slice(0, 10)
+        if (billDueDate.slice(0, 7) !== currentJakartaMonth) return false
+
+        const isPaid = payments.some((p) => {
+          if (p.bill_id !== bill.id) return false
+          const periodDate = p.period.slice(0, 10)
+          if (periodDate === billDueDate) return true
+          return bill.cycle !== 'WEEKLY' && periodDate.slice(0, 7) === currentJakartaMonth
+        })
+        return !isPaid
+      })
+      .reduce((sum, bill) => sum + (Number(bill.amount) || 0), 0)
+  }, [bills, payments, todayStr])
+
+  const metrics = useDashboardMetrics(
+    accounts,
+    budgets as any,
+    transactions,
+    date,
+    assets,
+    unpaidBillsThisMonth
+  )
   const todayExpense = useMemo(() =>
     transactions
       .filter(t => t.transaction_date === todayStr && t.flow_type === 'EXPENSE')
@@ -93,9 +124,7 @@ export default function DashboardPage() {
     return list.filter(l => l.status === 'ACTIVE').reduce((s, l) => s + l.remaining_amount, 0)
   }, [])
 
-  const totalAssetValue = useMemo(() => {
-    return assets.reduce((s, a) => s + a.value, 0)
-  }, [assets])
+  const totalAssetValue = metrics.assetValue ?? 0
 
   // 4-Pillar Composite Financial Health Score
   const healthResult = useMemo(() => {
@@ -165,6 +194,7 @@ export default function DashboardPage() {
           todayIncome={todayIncome}
           monthExpense={metrics.totalExpenseThisMonth}
           monthIncome={metrics.totalIncomeThisMonth}
+          unpaidBillsThisMonth={metrics.unpaidBillsThisMonth}
         />
 
         {/* Daily Budget Tracker Widget */}
@@ -192,6 +222,10 @@ export default function DashboardPage() {
             needsPacingStatus={budget503020.needsPacingStatus}
             onRefresh={handleRefreshAll}
           />
+        </div>
+
+        <div className="px-5">
+          <UpcomingBillsCard />
         </div>
 
         <div className="px-5">

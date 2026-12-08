@@ -67,6 +67,7 @@ export interface DashboardMetrics {
   budgetRemaining: number
   daysRemainingInMonth: number
   safeToSpendDaily: number | null
+  unpaidBillsThisMonth: number
 }
 
 export interface CategorySpending {
@@ -125,10 +126,13 @@ export type DailyExpenseMap = Record<string, number>
 
 export interface ChatMessage {
   id: string
+  dbId?: string
   role: 'user' | 'assistant'
   type: 'TEXT' | 'TRANSACTION'
   content: string
   draft?: TransactionDraft
+  drafts?: TransactionDraft[]
+  drafts_saved?: boolean[]
   timestamp: Date
   saved?: boolean
   saving?: boolean
@@ -156,4 +160,65 @@ export interface ScanResult {
   description: string
   source_account: string
   confidence: 'HIGH' | 'MEDIUM' | 'LOW'
+}
+
+// ── Langganan & Tagihan (Recurring Bills) ────────────────
+
+export type BillType =
+  | 'UTILITY'
+  | 'TELECOM'
+  | 'SUBSCRIPTION'
+  | 'CREDIT_CARD'
+  | 'PAY_LATER'
+  | 'INSURANCE'
+  | 'LOAN'
+  | 'OTHER'
+
+export type BillCycle =
+  | 'WEEKLY'
+  | 'MONTHLY'
+  | 'QUARTERLY'
+  | 'SEMIANNUAL'
+  | 'YEARLY'
+  | 'ONE_TIME'
+
+export type BillStatus = 'ACTIVE' | 'PAUSED' | 'DONE'
+
+export interface RecurringBill {
+  id: string
+  user_id?: string
+  name: string
+  provider: string
+  bill_type: BillType
+  amount: number
+  cycle: BillCycle
+  due_date: string
+  reminder_days_before: number
+  autopay: boolean
+  source_account: string | null
+  status: BillStatus
+  notes: string | null
+  last_paid_at: string | null
+  last_paid_amount: number | null
+  created_at: string
+  updated_at: string
+}
+
+export interface BillPayment {
+  id: string
+  user_id?: string
+  bill_id: string
+  period: string
+  amount: number
+  paid_at: string
+  transaction_id: string | null
+  notes: string | null
+  created_at: string
+}
+
+export interface BillWithMeta extends RecurringBill {
+  daysUntilDue: number
+  isOverdue: boolean
+  isDueSoon: boolean
+  monthlyEquivalent: number
 }

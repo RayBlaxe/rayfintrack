@@ -1,5 +1,5 @@
 // lib/constants.ts
-import { AccountName } from '@/types'
+import { AccountName, BillCycle, BillType } from '@/types'
 
 export const ACCOUNT_LABELS: Record<string, string> = {
   BCA: 'BCA',
@@ -182,6 +182,7 @@ export const ASSET_TYPE_COLORS: Record<string, string> = {
 export const MENU_ITEMS: { icon: string; label: string; href: string }[] = [
   { icon: '📊', label: 'Transaksi', href: '/transactions' },
   { icon: '💰', label: 'Budget', href: '/budgets' },
+  { icon: '🧾', label: 'Tagihan', href: '/bills' },
   { icon: '🏦', label: 'Dompet', href: '/wallets' },
   { icon: '🎯', label: 'Goals', href: '/goals' },
   { icon: '📷', label: 'Scan Struk', href: '/scanner' },
@@ -192,3 +193,90 @@ export const MENU_ITEMS: { icon: string; label: string; href: string }[] = [
 
 export const DEFAULT_AI_RULES = `Pengeluaran terkait kendaraan dan transportasi (bensin, servis, ganti oli, cuci kendaraan, tol, parkir) selalu dimasukkan ke kategori "Transportasi", bukan "Operasional".
 Jika saya menyebutkan instruksi kategori khusus secara langsung dalam percakapan, selalu patuhi kategori yang saya minta.`
+
+// ── Langganan & Tagihan (Recurring Bills) ─────────────────────────────────────
+export const BILL_TYPE_META: Record<
+  BillType,
+  { label: string; icon: string; color: string; tint: string }
+> = {
+  UTILITY: {
+    label: 'Tagihan Rutin',
+    icon: '⚡',
+    color: '#F59E0B',
+    tint: 'bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-500/25',
+  },
+  TELECOM: {
+    label: 'Telekomunikasi',
+    icon: '📶',
+    color: '#0EA5E9',
+    tint: 'bg-sky-500/10 text-sky-700 dark:text-sky-300 border-sky-500/25',
+  },
+  SUBSCRIPTION: {
+    label: 'Langganan',
+    icon: '🎬',
+    color: '#8B5CF6',
+    tint: 'bg-violet-500/10 text-violet-700 dark:text-violet-300 border-violet-500/25',
+  },
+  CREDIT_CARD: {
+    label: 'Kartu Kredit',
+    icon: '💳',
+    color: '#E11D48',
+    tint: 'bg-rose-500/10 text-rose-700 dark:text-rose-300 border-rose-500/25',
+  },
+  PAY_LATER: {
+    label: 'Pay Later',
+    icon: '🛍️',
+    color: '#EA580C',
+    tint: 'bg-orange-500/10 text-orange-700 dark:text-orange-300 border-orange-500/25',
+  },
+  INSURANCE: {
+    label: 'Asuransi',
+    icon: '🛡️',
+    color: '#10B981',
+    tint: 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/25',
+  },
+  LOAN: {
+    label: 'Pinjaman',
+    icon: '🏦',
+    color: '#6366F1',
+    tint: 'bg-indigo-500/10 text-indigo-700 dark:text-indigo-300 border-indigo-500/25',
+  },
+  OTHER: {
+    label: 'Lainnya',
+    icon: '📦',
+    color: '#64748B',
+    tint: 'bg-slate-500/10 text-slate-700 dark:text-slate-300 border-slate-500/25',
+  },
+}
+
+export const BILL_CYCLE_LABELS: Record<BillCycle, string> = {
+  WEEKLY: 'Mingguan',
+  MONTHLY: 'Bulanan',
+  QUARTERLY: '3 Bulanan',
+  SEMIANNUAL: '6 Bulanan',
+  YEARLY: 'Tahunan',
+  ONE_TIME: 'Sekali Bayar',
+}
+
+export interface BillPreset {
+  name: string
+  provider: string
+  bill_type: BillType
+  cycle: BillCycle
+}
+
+export const BILL_PRESETS: BillPreset[] = [
+  { name: 'PLN Pascabayar', provider: 'PLN', bill_type: 'UTILITY', cycle: 'MONTHLY' },
+  { name: 'PDAM', provider: 'PDAM', bill_type: 'UTILITY', cycle: 'MONTHLY' },
+  { name: 'IndiHome', provider: 'IndiHome', bill_type: 'TELECOM', cycle: 'MONTHLY' },
+  { name: 'Telkomsel Halo', provider: 'Telkomsel', bill_type: 'TELECOM', cycle: 'MONTHLY' },
+  { name: 'Kartu Kredit BCA', provider: 'BCA', bill_type: 'CREDIT_CARD', cycle: 'MONTHLY' },
+  { name: 'Shopee PayLater', provider: 'Shopee', bill_type: 'PAY_LATER', cycle: 'MONTHLY' },
+  { name: 'GoPay Later', provider: 'GoPay', bill_type: 'PAY_LATER', cycle: 'MONTHLY' },
+  { name: 'Kredivo', provider: 'Kredivo', bill_type: 'PAY_LATER', cycle: 'MONTHLY' },
+  { name: 'BPJS Kesehatan', provider: 'BPJS', bill_type: 'INSURANCE', cycle: 'MONTHLY' },
+  { name: 'Netflix', provider: 'Netflix', bill_type: 'SUBSCRIPTION', cycle: 'MONTHLY' },
+  { name: 'Spotify', provider: 'Spotify', bill_type: 'SUBSCRIPTION', cycle: 'MONTHLY' },
+  { name: 'YouTube Premium', provider: 'YouTube', bill_type: 'SUBSCRIPTION', cycle: 'MONTHLY' },
+  { name: 'iCloud+', provider: 'Apple iCloud', bill_type: 'SUBSCRIPTION', cycle: 'MONTHLY' },
+]

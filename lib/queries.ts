@@ -1,6 +1,20 @@
 import { getSupabaseClient } from '@/lib/supabase/client'
-import { Account, Budget, Transaction, Goal, Asset, DailyExpenseMap, TransactionDraft } from '@/types'
+import {
+  Account,
+  Budget,
+  Transaction,
+  Goal,
+  Asset,
+  DailyExpenseMap,
+  TransactionDraft,
+  BillCycle,
+  BillPayment,
+  BillStatus,
+  BillType,
+  RecurringBill,
+} from '@/types'
 import { getStartOfMonth, getEndOfMonth } from '@/lib/formatters'
+import { addMonths, addQuarters, addWeeks, addYears, format, parseISO } from 'date-fns'
 
 export async function fetchAccounts(): Promise<Account[]> {
   const sb = getSupabaseClient()
@@ -350,4 +364,206 @@ export async function deleteAsset(id: string): Promise<void> {
   const sb = getSupabaseClient()
   const { error } = await sb.from('assets').delete().eq('id', id)
   if (error) throw error
+}
+
+// ── Langganan & Tagihan (Recurring Bills) ─────────────────────────────────────
+
+export interface InsertRecurringBillInput {
+  name: string
+  provider: string
+  bill_type: BillType
+  amount: number
+  cycle?: BillCycle
+  due_date: string
+  reminder_days_before?: number
+  autopay?: boolean
+  source_account?: string | null
+  status?: BillStatus
+  notes?: string | null
+}
+
+export interface MarkBillPaidOptions {
+  paidAt?: Date
+  amount?: number
+  createTransaction?: boolean
+  sourceAccount?: string
+  category?: string
+  notes?: string
+}
+
+export interface MarkBillPaidResult {
+  bill: RecurringBill
+  payment: BillPayment
+}
+
+function computeNextBillDueDate(settledPeriod: string, cycle: BillCycle): string {
+  const baseDate = parseISO(settledPeriod)
+  switch (cycle) {
+    case 'WEEKLY':
+      return format(addWeeks(baseDate, 1), 'yyyy-MM-dd')
+    case 'MONTHLY':
+      return format(addMonths(baseDate, 1), 'yyyy-MM-dd')
+    case 'QUARTERLY':
+      return format(addQuarters(baseDate, 1), 'yyyy-MM-dd')
+    case 'SEMIANNUAL':
+      return format(addMonths(baseDate, 6), 'yyyy-MM-dd')
+    case 'YEARLY':
+      return format(addYears(baseDate, 1), 'yyyy-MM-dd')
+    case 'ONE_TIME':
+      return format(baseDate, 'yyyy-MM-dd')
+  }
+}
+
+export async function fetchRecurringBills(): Promise<RecurringBill[]> {
+  const sb = getSupabaseClient()
+  const { data, error } = await sb
+    .from('recurring_bills')
+    .select('*')
+    .order('due_date', { ascending: true })
+    .order('created_at', { ascending: true })
+  if (error) throw error
+  return (data ?? []) as RecurringBill[]
+}
+
+export async function insertRecurringBill(
+  input: InsertRecurringBillInput
+): Promise<RecurringBill> {
+  const sb = getSupabaseClient()
+  const { data: { session } } = await sb.auth.getSession()
+  const payload: Record<string, unknown> = {
+    ...input,
+  }
+  if ('source_account' in input) {
+    payload.source_account = input.source_account || null
+  }
+  if ('notes' in input) {
+    payload.notes = input.notes || null
+  }
+  if (session?.user?.id) {
+    payload.user_id = session.user.id
+  }
+
+  const { data, error } = await sb
+    .from('recurring_bills')
+    .insert(payload)
+    .select()
+    .single()
+  if (error) throw error
+  return data as RecurringBill
+}
+
+export async function updateRecurringBill(
+  id: string,
+  patch: Partial<RecurringBill>
+): Promise<RecurringBill> {
+  const sb = getSupabaseClient()
+  const safePatch: Partial<RecurringBill> = { ...patch }
+  delete safePatch.id
+  delete safePatch.user_id
+  delete safePatch.created_at
+
+  const { data, error } = await sb
+    .from('recurring_bills')
+    .update({ ...safePatch, updated_at: new Date().toISOString() })
+    .eq('id', id)
+    .select()
+    .single()
+  if (error) throw error
+  return data as RecurringBill
+}
+
+export async function deleteRecurringBill(id: string): Promise<void> {
+  const sb = getSupabaseClient()
+  // bill_payments rows cascade via FK; linked transactions are intentionally preserved.
+  const { error } = await sb.from('recurring_bills').delete().eq('id', id)
+  if (error) throw error
+}
+
+export async function fetchBillPayments(billId?: string): Promise<BillPayment[]> {
+  const sb = getSupabaseClient()
+  let query = sb
+    .from('bill_payments')
+    .select('*')
+    .order('paid_at', { ascending: false })
+    .order('created_at', { ascending: false })
+  if (billId) {
+    query = query.eq('bill_id', billId)
+  }
+  const { data, error } = await query
+  if (error) throw error
+  return (data ?? []) as BillPayment[]
+}
+
+export async function markBillPaid(
+  bill: RecurringBill,
+  opts: MarkBillPaidOptions = {}
+): Promise<MarkBillPaidResult> {
+  const sb = getSupabaseClient()
+  const { data: { session } } = await sb.auth.getSession()
+  const userId = session?.user?.id
+
+  const paidAt = opts.paidAt ?? new Date()
+  const paymentAmount = Number(opts.amount ?? bill.amount)
+  const settledPeriod = bill.due_date.slice(0, 10)
+  const shouldCreateTransaction = opts.createTransaction ?? true
+
+  let transactionId: string | null = null
+  if (shouldCreateTransaction) {
+    const tx = await insertClientTransaction({
+      flow_type: 'EXPENSE',
+      source_account: opts.sourceAccount || bill.source_account || 'OTHER',
+      category:
+        opts.category ||
+        (bill.bill_type === 'SUBSCRIPTION' ? 'Langganan' : 'Tagihan'),
+      description: bill.name,
+      merchant_name: bill.provider,
+      transaction_date: format(paidAt, 'yyyy-MM-dd'),
+      amount: paymentAmount,
+      raw_prompt: '[Tagihan]',
+      user_id: userId,
+    })
+    transactionId = tx.id
+  }
+
+  const paymentPayload: Record<string, unknown> = {
+    bill_id: bill.id,
+    period: settledPeriod,
+    amount: paymentAmount,
+    paid_at: paidAt.toISOString(),
+    transaction_id: transactionId,
+    notes: opts.notes ?? null,
+  }
+  if (userId) {
+    paymentPayload.user_id = userId
+  }
+
+  const { data: paymentData, error: paymentError } = await sb
+    .from('bill_payments')
+    .insert(paymentPayload)
+    .select()
+    .single()
+  if (paymentError) throw paymentError
+
+  // Advance from settledPeriod so late payments advance step-by-step without skipping periods.
+  const nextDueDate = computeNextBillDueDate(settledPeriod, bill.cycle)
+  const nextStatus: BillStatus = bill.cycle === 'ONE_TIME' ? 'DONE' : bill.status
+
+  const { data: updatedBillData, error: billError } = await sb
+    .from('recurring_bills')
+    .update({
+      due_date: nextDueDate,
+      status: nextStatus,
+      last_paid_at: paidAt.toISOString(),
+      last_paid_amount: paymentAmount,
+      updated_at: new Date().toISOString(),
+    })
+    .eq('id', bill.id)
+    .select()
+    .single()
+  if (billError) throw billError
+
+  return {
+    bill: updatedBillData as RecurringBill,
+    payment: paymentData as BillPayment,
+  }
 }
