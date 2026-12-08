@@ -2,10 +2,10 @@
 
 import React, { useState, useEffect } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
-import { X, Loader2, Save } from 'lucide-react'
+import { X, Loader2, Save, Trash2 } from 'lucide-react'
 import { Transaction, AccountName, FlowType } from '@/types'
 import { ACCOUNT_LABELS } from '@/lib/constants'
-import { updateTransaction } from '@/lib/queries'
+import { updateTransaction, deleteTransactionWithSnapshot } from '@/lib/queries'
 import { triggerRefresh } from '@/lib/realtimeEvents'
 import { useCategories } from '@/hooks/useCategories'
 
@@ -31,6 +31,8 @@ export function EditTransactionModal({ transaction, open, onClose, onSaved }: Pr
   const [transactionDate, setTransactionDate] = useState('')
   const [merchantName, setMerchantName] = useState('')
   const [loading, setLoading] = useState(false)
+  const [deleting, setDeleting] = useState(false)
+  const [confirmDelete, setConfirmDelete] = useState(false)
   const [error, setError] = useState('')
 
   useEffect(() => {
@@ -44,9 +46,10 @@ export function EditTransactionModal({ transaction, open, onClose, onSaved }: Pr
       setFlowType(transaction.flow_type || 'EXPENSE')
       setTransactionDate(transaction.transaction_date ? transaction.transaction_date.slice(0, 10) : new Date().toISOString().slice(0, 10))
       setMerchantName(transaction.merchant_name || '')
+      setConfirmDelete(false)
       setError('')
     }
-  }, [transaction])
+  }, [transaction, open])
 
   if (!open || !transaction) return null
 
@@ -82,6 +85,22 @@ export function EditTransactionModal({ transaction, open, onClose, onSaved }: Pr
       setError(err?.message || 'Gagal memperbarui transaksi')
     } finally {
       setLoading(false)
+    }
+  }
+
+  async function handleDelete() {
+    if (!transaction) return
+    setDeleting(true)
+    setError('')
+    try {
+      await deleteTransactionWithSnapshot(transaction.id)
+      triggerRefresh()
+      onSaved()
+      onClose()
+    } catch (err: any) {
+      setError(err?.message || 'Gagal menghapus transaksi')
+    } finally {
+      setDeleting(false)
     }
   }
 
@@ -292,22 +311,58 @@ export function EditTransactionModal({ transaction, open, onClose, onSaved }: Pr
               </p>
             )}
 
-            <div className="flex items-center justify-end gap-3 pt-3 border-t border-slate-100 dark:border-slate-800">
-              <button
-                type="button"
-                onClick={onClose}
-                className="px-4 py-2.5 rounded-xl text-xs font-bold text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
-              >
-                Batal
-              </button>
-              <button
-                type="submit"
-                disabled={loading}
-                className="flex items-center gap-2 px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow-md transition-all disabled:opacity-50"
-              >
-                {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
-                <span>Simpan Perubahan</span>
-              </button>
+            <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-slate-100 dark:border-slate-800">
+              {confirmDelete ? (
+                <div className="flex items-center gap-2">
+                  <span className="text-xs font-semibold text-rose-600 dark:text-rose-400">Hapus transaksi ini?</span>
+                  <button
+                    type="button"
+                    disabled={deleting || loading}
+                    onClick={handleDelete}
+                    className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs transition-all disabled:opacity-50"
+                  >
+                    {deleting ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Trash2 className="h-3.5 w-3.5" />}
+                    <span>Ya, Hapus</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={deleting}
+                    onClick={() => setConfirmDelete(false)}
+                    className="px-2.5 py-2 rounded-xl text-xs font-semibold text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+                  >
+                    Tidak
+                  </button>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  disabled={loading || deleting}
+                  onClick={() => setConfirmDelete(true)}
+                  className="flex items-center gap-1.5 px-3 py-2.5 rounded-xl text-xs font-bold text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-500/10 transition-colors disabled:opacity-50"
+                >
+                  <Trash2 className="h-4 w-4" />
+                  <span>Hapus Transaksi</span>
+                </button>
+              )}
+
+              <div className="flex items-center gap-2 ml-auto">
+                <button
+                  type="button"
+                  disabled={loading || deleting}
+                  onClick={onClose}
+                  className="px-4 py-2.5 rounded-xl text-xs font-bold text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors disabled:opacity-50"
+                >
+                  Batal
+                </button>
+                <button
+                  type="submit"
+                  disabled={loading || deleting}
+                  className="flex items-center gap-2 px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow-md transition-all disabled:opacity-50"
+                >
+                  {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
+                  <span>Simpan Perubahan</span>
+                </button>
+              </div>
             </div>
           </form>
         </motion.div>

@@ -16,7 +16,8 @@ export function useDashboardMetrics(
   budgets: BudgetWithSpending[],
   transactions: Transaction[],
   date: Date = new Date(),
-  assets: Asset[] = []
+  assets: Asset[] = [],
+  unpaidBillsThisMonth: number = 0
 ): DashboardMetrics {
   return useMemo(() => {
     // Net Worth calculation consistent with NetWorthHero:
@@ -30,10 +31,13 @@ export function useDashboardMetrics(
       .filter((a) => CREDIT_CARD_ACCOUNTS.includes(a.account_name))
       .reduce((sum, a) => sum + Math.abs(Math.min(a.current_balance, 0)), 0)
 
-    // 3. Asset Value: total value of tracked non-liquid/tangible assets
-    const assetValue = (assets || []).reduce((sum, a) => sum + (Number(a.value) || 0), 0)
+    // 3. Asset Value: only unlinked assets (account_id IS NULL) to prevent double-counting
+    //    assets whose value already lives in accounts.current_balance
+    const assetValue = (assets || [])
+      .filter((a) => !a.account_id)
+      .reduce((sum, a) => sum + (Number(a.value) || 0), 0)
 
-    // Total Net Worth
+    // Total Net Worth = liquidCash + assetValue(account_id IS NULL) - ccDebt
     const netWorth = liquidAssets + assetValue - ccDebt
 
     // Monthly totals from transactions
@@ -48,9 +52,10 @@ export function useDashboardMetrics(
     const totalBudgetThisMonth = budgets.reduce((sum, b) => sum + b.limit_amount, 0)
     const budgetRemaining = Math.max(totalBudgetThisMonth - totalExpenseThisMonth, 0)
     const daysRemainingInMonth = getDaysRemainingInMonth(date)
+    const reservedBills = Math.max(Number(unpaidBillsThisMonth) || 0, 0)
     const safeToSpendDaily =
       totalBudgetThisMonth > 0
-        ? budgetRemaining / Math.max(daysRemainingInMonth, 1)
+        ? Math.max(budgetRemaining - reservedBills, 0) / Math.max(daysRemainingInMonth, 1)
         : null
 
     return {
@@ -64,6 +69,7 @@ export function useDashboardMetrics(
       budgetRemaining,
       daysRemainingInMonth,
       safeToSpendDaily,
+      unpaidBillsThisMonth: reservedBills,
     }
-  }, [accounts, budgets, transactions, date, assets])
+  }, [accounts, budgets, transactions, date, assets, unpaidBillsThisMonth])
 }

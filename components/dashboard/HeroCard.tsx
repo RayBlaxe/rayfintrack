@@ -9,9 +9,17 @@ interface Props {
   todayIncome: number
   monthExpense: number
   monthIncome: number
+  unpaidBillsThisMonth?: number
 }
 
-export function HeroCard({ safeToSpendDaily, todayExpense, todayIncome, monthExpense, monthIncome }: Props) {
+export function HeroCard({
+  safeToSpendDaily,
+  todayExpense,
+  todayIncome,
+  monthExpense,
+  monthIncome,
+  unpaidBillsThisMonth = 0,
+}: Props) {
   const hasSpentToday = todayExpense > 0
   const overBudget = safeToSpendDaily < 0
 
@@ -42,6 +50,11 @@ export function HeroCard({ safeToSpendDaily, todayExpense, todayIncome, monthExp
         >
           {overBudget ? 'Overbudget!' : formatRupiah(safeToSpendDaily)}
         </motion.p>
+        {unpaidBillsThisMonth > 0 && (
+          <p className="text-white/50 text-xs mt-1">
+            sudah dikurangi tagihan bulan ini ({formatRupiah(unpaidBillsThisMonth)})
+          </p>
+        )}
       </div>
 
       {/* Income vs Expense */}

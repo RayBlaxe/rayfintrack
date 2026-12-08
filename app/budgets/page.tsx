@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { RealtimeProvider } from '@/components/dashboard/RealtimeProvider'
 import { BudgetProgressList } from '@/components/dashboard/BudgetProgressList'
 import { DailyBudgetModal } from '@/components/dashboard/DailyBudgetModal'
@@ -9,20 +9,78 @@ import { EditBudgetModal } from '@/components/budgets/EditBudgetModal'
 import { MonthPicker } from '@/components/shared/MonthPicker'
 import { useBudgets } from '@/hooks/useBudgets'
 import { useDailyBudgetSettings } from '@/hooks/useDailyBudgetSettings'
-import { formatRupiahCompact } from '@/lib/formatters'
+import { formatRupiahCompact, getMonthYearKey } from '@/lib/formatters'
+import { fetchBudgets, insertBudget } from '@/lib/queries'
+import { triggerRefresh } from '@/lib/realtimeEvents'
 import { BudgetWithSpending } from '@/types'
-import { Utensils, Wallet, Settings2, Sparkles, Plus } from 'lucide-react'
+import { Utensils, Wallet, Settings2, Sparkles } from 'lucide-react'
 
 export default function BudgetsPage() {
   const [date, setDate] = useState(new Date())
   const [dailyModalOpen, setDailyModalOpen] = useState(false)
   const [addModalOpen, setAddModalOpen] = useState(false)
   const [editingBudget, setEditingBudget] = useState<BudgetWithSpending | null>(null)
+  const [copyingPrev, setCopyingPrev] = useState(false)
+  const [copyFeedback, setCopyFeedback] = useState<{
+    type: 'info' | 'success' | 'error'
+    message: string
+  } | null>(null)
   const { budgets, loading, refetch } = useBudgets(date)
   const { settings: dailySettings, updateSettings: updateDailySettings } = useDailyBudgetSettings()
 
-  const monthYear = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`
+  const monthYear = getMonthYearKey(date)
   const existingCategories = budgets.map((b) => b.category)
+
+  useEffect(() => {
+    setCopyFeedback(null)
+  }, [monthYear])
+
+  async function handleCopyPreviousMonth() {
+    setCopyingPrev(true)
+    setCopyFeedback(null)
+    try {
+      const prevDate = new Date(date.getFullYear(), date.getMonth() - 1, 1)
+      const prevMonthYear = getMonthYearKey(prevDate)
+      const prevBudgets = await fetchBudgets(prevMonthYear)
+
+      if (prevBudgets.length === 0) {
+        setCopyFeedback({ type: 'info', message: 'Tidak ada anggaran bulan lalu' })
+        return
+      }
+
+      const existingSet = new Set(budgets.map((b) => b.category))
+      const toCopy = prevBudgets.filter((b) => !existingSet.has(b.category))
+
+      if (toCopy.length === 0) {
+        setCopyFeedback({ type: 'info', message: 'Semua kategori sudah ada di bulan ini' })
+        return
+      }
+
+      await Promise.all(
+        toCopy.map((b) =>
+          insertBudget({
+            month_year: monthYear,
+            category: b.category,
+            limit_amount: b.limit_amount,
+          })
+        )
+      )
+
+      triggerRefresh()
+      await refetch()
+      setCopyFeedback({
+        type: 'success',
+        message: `${toCopy.length} kategori anggaran berhasil disalin dari bulan lalu`,
+      })
+    } catch (err: any) {
+      setCopyFeedback({
+        type: 'error',
+        message: err?.message || 'Gagal menyalin anggaran dari bulan lalu',
+      })
+    } finally {
+      setCopyingPrev(false)
+    }
+  }
 
   const totalLimit = budgets.reduce((s, b) => s + b.limit_amount, 0)
   const totalSpent = budgets.reduce((s, b) => s + b.spent, 0)
@@ -122,6 +180,9 @@ export default function BudgetsPage() {
             loading={loading}
             onAddBudget={() => setAddModalOpen(true)}
             onSelectBudget={setEditingBudget}
+            onCopyPreviousMonth={handleCopyPreviousMonth}
+            copyingPreviousMonth={copyingPrev}
+            copyFeedback={copyFeedback}
           />
         </div>
 
