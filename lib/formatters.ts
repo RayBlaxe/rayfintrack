@@ -96,3 +96,95 @@ export function deadlineDaysLeft(deadline: string | null): number | null {
   const diff = new Date(deadline).getTime() - Date.now()
   return Math.ceil(diff / (1000 * 60 * 60 * 24))
 }
+
+const MS_PER_DAY = 24 * 60 * 60 * 1000
+const MAX_PAST_DAYS = 365
+const MAX_FUTURE_DAYS = 7
+
+function parseYmdToUtcMs(year: number, month: number, day: number): number | null {
+  if (
+    !Number.isInteger(year) ||
+    !Number.isInteger(month) ||
+    !Number.isInteger(day) ||
+    year < 1000 ||
+    year > 9999 ||
+    month < 1 ||
+    month > 12 ||
+    day < 1 ||
+    day > 31
+  ) {
+    return null
+  }
+  const ms = Date.UTC(year, month - 1, day)
+  if (Number.isNaN(ms)) return null
+  const d = new Date(ms)
+  if (
+    d.getUTCFullYear() !== year ||
+    d.getUTCMonth() !== month - 1 ||
+    d.getUTCDate() !== day
+  ) {
+    return null
+  }
+  return ms
+}
+
+/**
+ * Pure date sanitizer for AI-extracted transaction dates.
+ * Accepts 'YYYY-MM-DD' and 'DD/MM/YYYY' (converted to 'YYYY-MM-DD').
+ * Rejects invalid calendar dates, dates > 365 days in the past, and dates > 7 days in the future
+ * relative to todayWib; always falls back to todayWib without throwing.
+ */
+export function sanitizeTransactionDate(rawDate: string | null, todayWib: string): string {
+  if (typeof rawDate !== 'string' || typeof todayWib !== 'string') {
+    return todayWib
+  }
+
+  const todayMatch = /^(\d{4})-(\d{2})-(\d{2})$/.exec(todayWib.trim())
+  if (!todayMatch) {
+    return todayWib
+  }
+  const todayMs = parseYmdToUtcMs(
+    Number(todayMatch[1]),
+    Number(todayMatch[2]),
+    Number(todayMatch[3])
+  )
+  if (todayMs === null) {
+    return todayWib
+  }
+
+  const trimmed = rawDate.trim()
+  if (!trimmed) {
+    return todayWib
+  }
+
+  let year: number
+  let month: number
+  let day: number
+
+  const isoMatch = /^(\d{4})-(\d{2})-(\d{2})$/.exec(trimmed)
+  const dmyMatch = isoMatch ? null : /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(trimmed)
+
+  if (isoMatch) {
+    year = Number(isoMatch[1])
+    month = Number(isoMatch[2])
+    day = Number(isoMatch[3])
+  } else if (dmyMatch) {
+    day = Number(dmyMatch[1])
+    month = Number(dmyMatch[2])
+    year = Number(dmyMatch[3])
+  } else {
+    return todayWib
+  }
+
+  const candidateMs = parseYmdToUtcMs(year, month, day)
+  if (candidateMs === null) {
+    return todayWib
+  }
+
+  const diffDays = Math.round((candidateMs - todayMs) / MS_PER_DAY)
+  if (diffDays < -MAX_PAST_DAYS || diffDays > MAX_FUTURE_DAYS) {
+    return todayWib
+  }
+
+  return `${String(year).padStart(4, '0')}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`
+}

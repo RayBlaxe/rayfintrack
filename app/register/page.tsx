@@ -54,6 +54,7 @@ function RegisterForm() {
       setStep(2)
       let userId: string | null = null
 
+      let blockedError: string | null = null
       try {
         const res = await fetch('/api/auth/register', {
           method: 'POST',
@@ -61,13 +62,19 @@ function RegisterForm() {
           body: JSON.stringify({ email, password, username: formattedUsername })
         })
         const data = await res.json()
-        if (res.ok && data.user?.id) {
+        if (res.status === 403) {
+          blockedError = data.error || 'Registrasi akun baru saat ini tidak diizinkan.'
+        } else if (res.ok && data.user?.id) {
           userId = data.user.id
         } else if (data.error && !data.error.includes('supabaseKey') && !data.error.includes('already registered')) {
           throw new Error(data.error)
         }
       } catch (apiErr: any) {
         console.warn('Server registration API failed, falling back to direct auth:', apiErr.message)
+      }
+
+      if (blockedError) {
+        throw new Error(blockedError)
       }
 
       // If Server API failed or user already created, fallback to client signUp

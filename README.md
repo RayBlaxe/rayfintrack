@@ -523,8 +523,16 @@ User visits any route
 
 ### API Route Security
 - `/api/advisor` — reads user session from cookie via `createServerClient`; only reads the authenticated user's data
-- `/api/scan-receipt` — stateless, no auth required (image processing only; nothing persisted server-side)
-- `/api/auth/register` — uses `SUPABASE_SERVICE_ROLE_KEY` (server-side only, never exposed to browser)
+- `/api/scan-receipt` — requires an authenticated Supabase session (`401 Unauthorized`), validates MIME type (`image/jpeg`, `image/png`, `image/webp`, `image/heic` → `400`), and enforces a `5MB` maximum upload size (`413`)
+- `/api/auth/register` — uses `SUPABASE_SERVICE_ROLE_KEY` (server-side only, never exposed to browser) and is gated by `ALLOW_REGISTRATION` / `INVITE_CODE`
+
+### Registrasi & keamanan
+Endpoint `POST /api/auth/register` memakai `SUPABASE_SERVICE_ROLE_KEY` dan **tertutup secara default** untuk mencegah pembuatan akun tanpa izin:
+- Set `ALLOW_REGISTRATION=true` (server-side env) hanya saat memang ingin membuka registrasi publik.
+- Alternatif lebih aman: biarkan `ALLOW_REGISTRATION=false` dan set `INVITE_CODE=<kode-rahasia>` di server env, lalu kirim `inviteCode` pada body request registrasi.
+- Jika `ALLOW_REGISTRATION !== 'true'` dan `inviteCode` tidak cocok dengan `INVITE_CODE`, server mengembalikan `403 Forbidden` dengan pesan generik tanpa membocorkan konfigurasi.
+- Jangan pernah menambahkan prefix `NEXT_PUBLIC_` pada `ALLOW_REGISTRATION`, `INVITE_CODE`, `SUPABASE_SERVICE_ROLE_KEY`, atau `GEMINI_API_KEY`.
+- Semua perubahan saldo rekening akibat transaksi dikelola oleh trigger PostgreSQL `trg_sync_account_balance` pada `public.transactions` (jangan memanggil `mutate_balance` dari kode aplikasi agar tidak terjadi double-count).
 
 ### RLS
 Supabase Row Level Security is expected to be enabled on all tables (`accounts`, `transactions`, `budgets`, `goals`, `assets`) with policies that restrict access to `auth.uid() = user_id`.
@@ -696,6 +704,8 @@ expense-dashboard/
 | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Client + Server | Supabase anon/publishable key (safe for browser) |
 | `SUPABASE_SERVICE_ROLE_KEY` | Server only | Admin key — only used in `/api/auth/register`. **Never expose to client.** |
 | `GEMINI_API_KEY` | Server only | Google Gemini API key — only used in API routes. **Never expose to client.** |
+| `ALLOW_REGISTRATION` | Server only | Set `'true'` to open `/api/auth/register`. Defaults to closed (`false`). |
+| `INVITE_CODE` | Server only | Optional invite secret accepted by `/api/auth/register` when `ALLOW_REGISTRATION` is not `'true'`. |
 | `NEXT_PUBLIC_USER_NAME` | Client | Display name shown in greeting (e.g. `Ray`) |
 
 > All `NEXT_PUBLIC_*` variables are bundled into the client. The others (`GEMINI_API_KEY`, `SUPABASE_SERVICE_ROLE_KEY`) must remain server-side only and must never be prefixed with `NEXT_PUBLIC_`.
@@ -726,6 +736,8 @@ NEXT_PUBLIC_SUPABASE_URL=https://<your-project>.supabase.co
 NEXT_PUBLIC_SUPABASE_ANON_KEY=<your-anon-key>
 SUPABASE_SERVICE_ROLE_KEY=<your-service-role-key>
 GEMINI_API_KEY=<your-gemini-api-key>
+ALLOW_REGISTRATION=false
+INVITE_CODE=
 NEXT_PUBLIC_USER_NAME=Ray
 ```
 
