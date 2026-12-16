@@ -1,6 +1,6 @@
 'use client'
 
-import React, { useState, useEffect, useMemo } from 'react'
+import React, { useState, useEffect, useMemo, useRef } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { X, Loader2, Plus, ArrowDownRight, ArrowUpRight, ArrowLeftRight } from 'lucide-react'
 import Link from 'next/link'
@@ -14,6 +14,8 @@ import { friendlyTransactionError } from '@/lib/errorMessages'
 import { defaultCategoryForFlow, isCategoryAllowedForFlow } from '@/lib/categoryBuckets'
 import { useCategories } from '@/hooks/useCategories'
 import { useAccounts } from '@/hooks/useAccounts'
+import { useUserSettings } from '@/hooks/useUserSettings'
+import { LOCAL_LAST_ACCOUNT_KEY } from '@/lib/userSettings'
 
 interface Props {
   open: boolean
@@ -45,6 +47,8 @@ export function AddTransactionModal({
 }: Props) {
   const { categories } = useCategories()
   const { accounts } = useAccounts()
+  const { settings: userSettings, updateSettings: updateUserSettings } = useUserSettings()
+  const accountTouchedRef = useRef(false)
 
   // Real wallets belonging to the signed-in user (source of truth)
   const accountNames = useMemo(
@@ -109,12 +113,18 @@ export function AddTransactionModal({
       setDescription('')
       setMerchantName('')
       setSubcategory('')
+      accountTouchedRef.current = false
       let remembered: AccountName | '' = ''
-      try {
-        const stored = localStorage.getItem('rayfin_last_account_v1') as AccountName | null
-        if (stored && accountNames.includes(stored)) remembered = stored
-      } catch {
-        remembered = ''
+      const cloudAccount = userSettings.last_used_account as AccountName | null
+      if (cloudAccount && accountNames.includes(cloudAccount)) {
+        remembered = cloudAccount
+      } else {
+        try {
+          const stored = localStorage.getItem(LOCAL_LAST_ACCOUNT_KEY) as AccountName | null
+          if (stored && accountNames.includes(stored)) remembered = stored
+        } catch {
+          remembered = ''
+        }
       }
       setSourceAccount(remembered || accountNames[0] || '')
       setDestinationAccount('')
@@ -141,15 +151,31 @@ export function AddTransactionModal({
     if (!open || accountNames.length === 0) return
     if (!sourceAccount || !accountNames.includes(sourceAccount as AccountName)) {
       let remembered: AccountName | '' = ''
-      try {
-        const stored = localStorage.getItem('rayfin_last_account_v1') as AccountName | null
-        if (stored && accountNames.includes(stored)) remembered = stored
-      } catch {
-        remembered = ''
+      const cloudAccount = userSettings.last_used_account as AccountName | null
+      if (cloudAccount && accountNames.includes(cloudAccount)) {
+        remembered = cloudAccount
+      } else {
+        try {
+          const stored = localStorage.getItem(LOCAL_LAST_ACCOUNT_KEY) as AccountName | null
+          if (stored && accountNames.includes(stored)) remembered = stored
+        } catch {
+          remembered = ''
+        }
       }
       setSourceAccount(remembered || accountNames[0])
     }
-  }, [open, accountNames, sourceAccount])
+  }, [open, accountNames, sourceAccount, userSettings.last_used_account])
+
+  // Adopt the cloud-remembered wallet when it arrives after the modal opened
+  // (unless the user has already picked a wallet manually in this session).
+  useEffect(() => {
+    if (!open || accountTouchedRef.current) return
+    const cloudAccount = userSettings.last_used_account as AccountName | null
+    if (!cloudAccount || !accountNames.includes(cloudAccount)) return
+    if (sourceAccount !== cloudAccount) {
+      setSourceAccount(cloudAccount)
+    }
+  }, [open, accountNames, sourceAccount, userSettings.last_used_account])
 
   // Transfer destination must be another wallet that actually exists.
   useEffect(() => {
@@ -259,10 +285,12 @@ export function AddTransactionModal({
       triggerRefresh()
       onSaved?.()
       try {
-        localStorage.setItem('rayfin_last_account_v1', sourceAccount)
+        localStorage.setItem(LOCAL_LAST_ACCOUNT_KEY, sourceAccount)
       } catch {
         // ignore storage errors
       }
+      // Sync last-used wallet to Supabase (falls back to localStorage only).
+      void updateUserSettings({ last_used_account: sourceAccount })
       showToast(
         flowType === 'INCOME'
           ? 'Pemasukan berhasil disimpan'
@@ -624,6 +652,7 @@ export function AddTransactionModal({
                     value={sourceAccount}
                     onChange={(e) => {
                       const newSource = e.target.value as AccountName
+                      accountTouchedRef.current = true
                       setSourceAccount(newSource)
                       clearError()
                       if (destinationAccount === newSource) {

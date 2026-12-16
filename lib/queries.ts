@@ -15,7 +15,113 @@ import {
 } from '@/types'
 import { getStartOfMonth, getEndOfMonth } from '@/lib/formatters'
 import { billDefaultTransactionCategory } from '@/lib/constants'
+import {
+  isMissingUserSettingsTableError,
+  type UserSettingsPatch,
+  type UserSettingsRow,
+} from '@/lib/userSettings'
 import { addMonths, addQuarters, addWeeks, addYears, format, parseISO } from 'date-fns'
+
+/**
+ * Read the signed-in user's cloud settings. Returns `available: false` (never
+ * throws) when the migration has not been applied or the network is down so
+ * callers can continue with the localStorage fallback.
+ */
+export async function fetchUserSettings(
+  userId: string
+): Promise<{ data: UserSettingsRow | null; available: boolean }> {
+  try {
+    const sb = getSupabaseClient()
+    const { data, error } = await sb
+      .from('user_settings')
+      .select('*')
+      .eq('user_id', userId)
+      .maybeSingle()
+
+    if (error) {
+      if (!isMissingUserSettingsTableError(error)) {
+        console.warn('Failed to load user settings:', error.message)
+      }
+      return { data: null, available: false }
+    }
+
+    return { data: (data as UserSettingsRow | null) ?? null, available: true }
+  } catch (error) {
+    console.warn('Failed to load user settings:', error)
+    return { data: null, available: false }
+  }
+}
+
+/**
+ * Upsert a partial patch into public.user_settings without clobbering the
+ * other columns: update-first, insert only when no row exists yet.
+ * Returns false (never throws) when the table/network is unavailable.
+ */
+export async function upsertUserSettings(
+  userId: string,
+  patch: UserSettingsPatch
+): Promise<boolean> {
+  const sb = getSupabaseClient()
+
+  const cleanPatch: Record<string, unknown> = {}
+  if (patch.custom_baseline !== undefined) cleanPatch.custom_baseline = patch.custom_baseline
+  if (patch.daily_food_limit !== undefined) cleanPatch.daily_food_limit = patch.daily_food_limit
+  if (patch.last_used_account !== undefined) cleanPatch.last_used_account = patch.last_used_account
+  if (Object.keys(cleanPatch).length === 0) return true
+
+  const now = new Date().toISOString()
+  const updatePayload = { ...cleanPatch, updated_at: now }
+
+  try {
+    const { data: updatedRows, error: updateError } = await sb
+      .from('user_settings')
+      .update(updatePayload)
+      .eq('user_id', userId)
+      .select('user_id')
+
+    if (updateError) {
+      if (!isMissingUserSettingsTableError(updateError)) {
+        console.warn('Failed to update user settings:', updateError.message)
+      }
+      return false
+    }
+
+    if (Array.isArray(updatedRows) && updatedRows.length > 0) {
+      return true
+    }
+
+    // No row yet for this user — insert one full row with safe defaults.
+    const insertPayload: UserSettingsRow = {
+      user_id: userId,
+      custom_baseline: null,
+      daily_food_limit: null,
+      last_used_account: null,
+      ...cleanPatch,
+      updated_at: now,
+    }
+    const { error: insertError } = await sb.from('user_settings').insert(insertPayload)
+    if (!insertError) return true
+
+    // Another device inserted concurrently — retry the UPDATE once.
+    if (insertError.code === '23505') {
+      const { error: retryError } = await sb
+        .from('user_settings')
+        .update(updatePayload)
+        .eq('user_id', userId)
+      if (!retryError) return true
+      console.warn('Failed to update user settings after insert conflict:', retryError.message)
+      return false
+    }
+
+    if (!isMissingUserSettingsTableError(insertError)) {
+      console.warn('Failed to insert user settings:', insertError.message)
+    }
+    return false
+  } catch (error) {
+    console.warn('Failed to save user settings:', error)
+    return false
+  }
+}
 
 export async function fetchAccounts(): Promise<Account[]> {
   const sb = getSupabaseClient()

@@ -1,11 +1,13 @@
 'use client'
 
-import React, { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
-import { X, Sliders, CheckCircle2, Info } from 'lucide-react'
+import { X, Sliders, CheckCircle2, Info, Loader2 } from 'lucide-react'
 import { formatRupiah } from '@/lib/formatters'
 import { setStoredEstimatedIncome } from '@/lib/financialEngine'
 import { triggerRefresh } from '@/lib/realtimeEvents'
+import { useUserSettings } from '@/hooks/useUserSettings'
+import { showToast } from '@/components/ui/toast'
 
 interface Props {
   currentBaseline: number
@@ -22,8 +24,19 @@ export function NeedsWantsSavingsModal({
   onClose,
   onSaved,
 }: Props) {
+  const { updateSettings: updateUserSettings } = useUserSettings()
   const [estimatedIncome, setEstimatedIncome] = useState(String(currentBaseline || totalBudgetLimit || 5000000))
+  const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
+
+  // Re-sync the input when the modal opens (e.g. after cloud settings arrive).
+  useEffect(() => {
+    if (open) {
+      setEstimatedIncome(String(currentBaseline || totalBudgetLimit || 5000000))
+      setError('')
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, currentBaseline])
 
   if (!open) return null
 
@@ -32,17 +45,26 @@ export function NeedsWantsSavingsModal({
   const wants30 = numericBaseline * 0.3
   const savings20 = numericBaseline * 0.2
 
-  function handleSave(e: React.FormEvent) {
+  async function handleSave(e: React.FormEvent) {
     e.preventDefault()
     if (isNaN(numericBaseline) || numericBaseline <= 0) {
       setError('Masukkan angka estimasi pemasukan / target anggaran yang valid')
       return
     }
 
+    setSaving(true)
+    // Keep localStorage hot as offline fallback, then sync to Supabase.
     setStoredEstimatedIncome(numericBaseline)
+    const synced = await updateUserSettings({ custom_baseline: numericBaseline })
+    setSaving(false)
     triggerRefresh()
     onSaved()
     onClose()
+    showToast(
+      synced
+        ? 'Target 50/30/20 tersimpan & tersinkron ke semua perangkat'
+        : 'Target 50/30/20 tersimpan di perangkat ini (cloud belum tersedia)'
+    )
   }
 
   return (
@@ -166,10 +188,11 @@ export function NeedsWantsSavingsModal({
               </button>
               <button
                 type="submit"
-                className="flex items-center gap-1.5 px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white dark:bg-emerald-500 dark:hover:bg-emerald-600 dark:text-slate-950 text-xs font-bold shadow-md transition-all cursor-pointer"
+                disabled={saving}
+                className="flex items-center gap-1.5 px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white dark:bg-emerald-500 dark:hover:bg-emerald-600 dark:text-slate-950 text-xs font-bold shadow-md transition-all cursor-pointer disabled:opacity-50"
               >
-                <CheckCircle2 className="h-4 w-4" />
-                <span>Simpan Target</span>
+                {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <CheckCircle2 className="h-4 w-4" />}
+                <span>{saving ? 'Menyimpan...' : 'Simpan Target'}</span>
               </button>
             </div>
           </form>

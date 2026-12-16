@@ -1,7 +1,8 @@
 'use client'
 
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useEffect, useCallback, useMemo } from 'react'
 import { useAuth } from '@/context/AuthContext'
+import { useUserSettings } from '@/hooks/useUserSettings'
 
 export interface DailyBudgetSettings {
   foodDailyLimit: number
@@ -19,23 +20,30 @@ const DEFAULT_SETTINGS: DailyBudgetSettings = {
 
 export function useDailyBudgetSettings() {
   const { user } = useAuth()
-  const [settings, setSettings] = useState<DailyBudgetSettings>(DEFAULT_SETTINGS)
+  const { settings: cloudSettings, updateSettings: updateCloudSettings } = useUserSettings()
+  const [localSettings, setLocalSettings] = useState<DailyBudgetSettings>(DEFAULT_SETTINGS)
   const [isLoaded, setIsLoaded] = useState(false)
 
   const storageKey = user ? `${STORAGE_KEY_PREFIX}${user.id}` : null
 
   const loadSettings = useCallback(() => {
     if (!storageKey) {
-      setSettings(DEFAULT_SETTINGS)
+      setLocalSettings(DEFAULT_SETTINGS)
       setIsLoaded(true)
       return
     }
     try {
       const stored = localStorage.getItem(storageKey)
       if (stored) {
-        setSettings({ ...DEFAULT_SETTINGS, ...JSON.parse(stored) })
+        const parsed = JSON.parse(stored)
+        setLocalSettings({
+          ...DEFAULT_SETTINGS,
+          ...parsed,
+          foodDailyLimit: Number(parsed?.foodDailyLimit) > 0 ? Number(parsed.foodDailyLimit) : DEFAULT_SETTINGS.foodDailyLimit,
+          generalDailyLimit: Number(parsed?.generalDailyLimit) > 0 ? Number(parsed.generalDailyLimit) : DEFAULT_SETTINGS.generalDailyLimit,
+        })
       } else {
-        setSettings(DEFAULT_SETTINGS)
+        setLocalSettings(DEFAULT_SETTINGS)
       }
     } catch (e) {
       console.error('Error loading daily budget settings', e)
@@ -59,17 +67,38 @@ export function useDailyBudgetSettings() {
     }
   }, [loadSettings, storageKey])
 
-  const updateSettings = (newSettings: Partial<DailyBudgetSettings>) => {
-    if (!storageKey) return
-    const updated = { ...settings, ...newSettings }
-    setSettings(updated)
-    try {
-      localStorage.setItem(storageKey, JSON.stringify(updated))
-      window.dispatchEvent(new Event('rayfin_daily_budget_updated'))
-    } catch (e) {
-      console.error('Error saving daily budget settings', e)
+  // Cloud `daily_food_limit` wins when present; local settings are the fallback
+  // for both the food limit and the local-only general/auto preferences.
+  const settings = useMemo<DailyBudgetSettings>(() => {
+    const cloudFood = cloudSettings.daily_food_limit
+    return {
+      ...localSettings,
+      foodDailyLimit:
+        cloudFood !== null && cloudFood !== undefined && Number.isFinite(Number(cloudFood)) && Number(cloudFood) >= 0
+          ? Number(cloudFood)
+          : localSettings.foodDailyLimit,
     }
-  }
+  }, [localSettings, cloudSettings.daily_food_limit])
+
+  const updateSettings = useCallback(
+    (newSettings: Partial<DailyBudgetSettings>) => {
+      if (!storageKey) return
+      const updated = { ...settings, ...newSettings }
+      setLocalSettings(updated)
+      try {
+        localStorage.setItem(storageKey, JSON.stringify(updated))
+        window.dispatchEvent(new Event('rayfin_daily_budget_updated'))
+      } catch (e) {
+        console.error('Error saving daily budget settings', e)
+      }
+      if (newSettings.foodDailyLimit !== undefined) {
+        // Fire-and-forget: hook updates its cache optimistically and falls back
+        // to localStorage if Supabase user_settings is unavailable.
+        void updateCloudSettings({ daily_food_limit: updated.foodDailyLimit })
+      }
+    },
+    [storageKey, settings, updateCloudSettings]
+  )
 
   return {
     settings,

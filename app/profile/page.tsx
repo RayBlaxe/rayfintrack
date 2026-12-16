@@ -10,10 +10,11 @@ import { useTransactions } from '@/hooks/useTransactions'
 import { useBudgets } from '@/hooks/useBudgets'
 import { useAssets } from '@/hooks/useAssets'
 import { useDashboardMetrics } from '@/hooks/useDashboardMetrics'
+import { useUserSettings } from '@/hooks/useUserSettings'
 import { useCategories } from '@/hooks/useCategories'
 import { useHistoricalMonthlyExpense } from '@/hooks/useHistoricalMonthlyExpense'
 import { RealtimeProvider } from '@/components/dashboard/RealtimeProvider'
-import { computeFinancialHealthScore, compute503020 } from '@/lib/financialEngine'
+import { computeFinancialHealthScore, compute503020, resolveCustomBaseline } from '@/lib/financialEngine'
 import { getPersonalLiabilities } from '@/lib/liabilities'
 import { resolveExpenseBucket, type CategoryBucket } from '@/lib/categoryBuckets'
 import { formatRupiahCompact } from '@/lib/formatters'
@@ -42,6 +43,7 @@ export default function ProfilePage() {
   const { transactions } = useTransactions({ date, limit: 5000 })
   const { budgets } = useBudgets(date)
   const { categories } = useCategories()
+  const { settings: userSettings } = useUserSettings()
   const { avgMonthlyExpense: historicalAvgExpense, hasHistory: hasExpenseHistory } =
     useHistoricalMonthlyExpense(3)
   const metrics = useDashboardMetrics(accounts, budgets as any, transactions, date, assets)
@@ -77,6 +79,7 @@ export default function ProfilePage() {
   const wantsTotal  = useMemo(() => expenseOnly.filter(t => resolveExpenseBucket(t.category, bucketMap) === 'wants').reduce((s, t) => s + t.amount, 0), [expenseOnly, bucketMap])
   const savingsSpentTotal = useMemo(() => expenseOnly.filter(t => resolveExpenseBucket(t.category, bucketMap) === 'savings').reduce((s, t) => s + t.amount, 0), [expenseOnly, bucketMap])
   const daysInMonth = new Date(date.getFullYear(), date.getMonth() + 1, 0).getDate()
+  const customBaseline = resolveCustomBaseline(userSettings.custom_baseline)
 
   const budget503020 = useMemo(() => {
     return compute503020(
@@ -86,10 +89,10 @@ export default function ProfilePage() {
       metrics.totalIncomeThisMonth,
       date.getDate(),
       daysInMonth,
-      undefined,
+      customBaseline,
       savingsSpentTotal
     )
-  }, [needsTotal, wantsTotal, savingsSpentTotal, metrics.totalBudgetThisMonth, metrics.totalIncomeThisMonth, date, daysInMonth])
+  }, [needsTotal, wantsTotal, savingsSpentTotal, metrics.totalBudgetThisMonth, metrics.totalIncomeThisMonth, date, daysInMonth, customBaseline])
 
   const personalDebts = useMemo(() => {
     if (typeof window === 'undefined') return 0

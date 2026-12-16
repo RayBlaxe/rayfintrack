@@ -22,11 +22,12 @@ import { useTransactions } from '@/hooks/useTransactions'
 import { useDashboardMetrics } from '@/hooks/useDashboardMetrics'
 import { useDailyExpenses } from '@/hooks/useDailyExpenses'
 import { useDailyBudgetSettings } from '@/hooks/useDailyBudgetSettings'
+import { useUserSettings } from '@/hooks/useUserSettings'
 import { useRecurringBills } from '@/hooks/useRecurringBills'
 import { useCategories } from '@/hooks/useCategories'
 import { useHistoricalMonthlyExpense } from '@/hooks/useHistoricalMonthlyExpense'
 import { resolveExpenseBucket, type CategoryBucket } from '@/lib/categoryBuckets'
-import { compute503020, computeFinancialHealthScore } from '@/lib/financialEngine'
+import { compute503020, computeFinancialHealthScore, resolveCustomBaseline } from '@/lib/financialEngine'
 import { getPersonalLiabilities } from '@/lib/liabilities'
 import { formatMonthYear } from '@/lib/formatters'
 
@@ -59,6 +60,7 @@ export default function DashboardPage() {
   } = useTransactions({ date, limit: 5000 })
   const { dailyExpenses } = useDailyExpenses(date)
   const { settings: dailySettings } = useDailyBudgetSettings()
+  const { settings: userSettings } = useUserSettings()
   const { bills, payments } = useRecurringBills()
   const { categories } = useCategories()
   const { avgMonthlyExpense: historicalAvgExpense, hasHistory: hasExpenseHistory } =
@@ -144,6 +146,8 @@ export default function DashboardPage() {
   )
 
   const daysInMonth = new Date(date.getFullYear(), date.getMonth() + 1, 0).getDate()
+  // Cloud-synced custom baseline (falls back to localStorage cache).
+  const customBaseline = resolveCustomBaseline(userSettings.custom_baseline)
 
   // 50/30/20 calculation with Hybrid Baseline Denominator (B_eff)
   const budget503020 = useMemo(() => {
@@ -154,11 +158,11 @@ export default function DashboardPage() {
       metrics.totalIncomeThisMonth,
       isCurrentMonth ? date.getDate() : daysInMonth,
       daysInMonth,
-      undefined,
+      customBaseline,
       savingsSpentTotal
     )
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [needsTotal, wantsTotal, savingsSpentTotal, metrics.totalBudgetThisMonth, metrics.totalIncomeThisMonth, date, daysInMonth, isCurrentMonth, baselineTick])
+  }, [needsTotal, wantsTotal, savingsSpentTotal, metrics.totalBudgetThisMonth, metrics.totalIncomeThisMonth, date, daysInMonth, isCurrentMonth, baselineTick, customBaseline])
 
   // Budget discipline score (0–100)
   const budgetDiscipline = useMemo(() =>

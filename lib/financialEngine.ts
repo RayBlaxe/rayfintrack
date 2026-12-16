@@ -6,6 +6,8 @@
  * - 4-Pillar Composite Financial Health Score (0-100)
  */
 
+import { LOCAL_FINANCIAL_SETTINGS_KEY } from './userSettings'
+
 export interface Budget503020Result {
   effectiveBaseline: number
   baselineSource: 'USER_TARGET' | 'BUDGET_SUM' | 'REALIZED_INCOME' | 'DEFAULT'
@@ -37,7 +39,13 @@ export interface HealthScoreResult {
   }
 }
 
-const SETTINGS_KEY = 'rayfin_financial_settings_v1'
+const SETTINGS_KEY = LOCAL_FINANCIAL_SETTINGS_KEY
+
+function normalizePositiveAmount(value: number | null | undefined): number | null {
+  if (value === null || value === undefined) return null
+  const num = Number(value)
+  return Number.isFinite(num) && num > 0 ? num : null
+}
 
 export function getStoredEstimatedIncome(): number | null {
   if (typeof window === 'undefined') return null
@@ -66,6 +74,17 @@ export function setStoredEstimatedIncome(amount: number): void {
   } catch (e) {
     console.warn('Error saving income setting:', e)
   }
+}
+
+/**
+ * Custom 50/30/20 baseline resolution:
+ * cloud-synced `user_settings.custom_baseline` wins when present; otherwise
+ * fall back to the localStorage cache from before cloud sync existed.
+ */
+export function resolveCustomBaseline(
+  cloudBaseline?: number | null
+): number | undefined {
+  return normalizePositiveAmount(cloudBaseline) ?? getStoredEstimatedIncome() ?? undefined
 }
 
 /**
@@ -111,8 +130,8 @@ export function compute503020(
   customBaseline?: number,
   savingsSpent = 0
 ): Budget503020Result {
-  const { baseline, source } = customBaseline
-    ? { baseline: customBaseline, source: 'USER_TARGET' as const }
+  const { baseline, source } = normalizePositiveAmount(customBaseline)
+    ? { baseline: normalizePositiveAmount(customBaseline) as number, source: 'USER_TARGET' as const }
     : getEffectiveBaseline(totalBudgetLimit, realizedIncome)
 
   const effectiveBaseline = baseline > 0 ? baseline : 5000000
