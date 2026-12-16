@@ -1,8 +1,8 @@
 'use client'
 
+import { useEffect, useRef, useState } from 'react'
 import { usePathname, useRouter } from 'next/navigation'
 import { LayoutDashboard, Wallet, Plus, Receipt, UserCircle } from 'lucide-react'
-import { useState } from 'react'
 import { motion } from 'framer-motion'
 import { cn } from '@/lib/utils'
 import { FABMenu } from './FABMenu'
@@ -15,31 +15,98 @@ const NAV_ITEMS = [
   { href: '/profile',      label: 'Profil',  icon: UserCircle },
 ] as const
 
-export function FloatingDock() {
+const LONG_PRESS_MS = 400
+
+interface FloatingDockProps {
+  /** Open the quick-entry transaction modal (1 tap on the + button). */
+  onQuickAdd: () => void
+}
+
+export function FloatingDock({ onQuickAdd }: FloatingDockProps) {
   const pathname = usePathname()
   const router = useRouter()
   const [fabOpen, setFabOpen] = useState(false)
+  const [pressing, setPressing] = useState(false)
+  const pressTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const longPressFiredRef = useRef(false)
+
+  useEffect(() => {
+    return () => {
+      if (pressTimerRef.current) clearTimeout(pressTimerRef.current)
+    }
+  }, [])
+
+  const clearPressTimer = () => {
+    if (pressTimerRef.current) {
+      clearTimeout(pressTimerRef.current)
+      pressTimerRef.current = null
+    }
+    setPressing(false)
+  }
+
+  const handlePointerDown = (e: React.PointerEvent<HTMLButtonElement>) => {
+    if (e.button !== 0) return
+    longPressFiredRef.current = false
+    setPressing(true)
+    pressTimerRef.current = setTimeout(() => {
+      pressTimerRef.current = null
+      longPressFiredRef.current = true
+      setPressing(false)
+      navigator.vibrate?.(15)
+      setFabOpen(true)
+    }, LONG_PRESS_MS)
+  }
+
+  const handleClick = () => {
+    // A long-press already opened the options sheet; ignore the trailing click.
+    if (longPressFiredRef.current) {
+      longPressFiredRef.current = false
+      return
+    }
+    clearPressTimer()
+    onQuickAdd()
+  }
 
   return (
     <>
-      <FABMenu open={fabOpen} onClose={() => setFabOpen(false)} />
+      <FABMenu
+        open={fabOpen}
+        onClose={() => setFabOpen(false)}
+        onAddTransaction={onQuickAdd}
+      />
 
       <div className="fixed bottom-[max(1rem,env(safe-area-inset-bottom))] left-0 right-0 z-40 flex justify-center px-4 pointer-events-none lg:hidden">
         <div className="pointer-events-auto w-full max-w-sm">
           <div className="flex items-center justify-around bg-white/95 dark:bg-[#111827]/95 backdrop-blur-2xl border border-slate-200 dark:border-slate-800 rounded-[2rem] px-2 py-2 shadow-xl dark:shadow-2xl shadow-slate-300/40 dark:shadow-black/60 transition-colors">
-            {NAV_ITEMS.map((item, i) => {
+            {NAV_ITEMS.map((item) => {
               if (!item) {
                 return (
                   <motion.button
                     key="fab"
-                    onClick={() => setFabOpen(true)}
+                    type="button"
+                    onClick={handleClick}
+                    onPointerDown={handlePointerDown}
+                    onPointerUp={clearPressTimer}
+                    onPointerLeave={clearPressTimer}
+                    onPointerCancel={clearPressTimer}
+                    onContextMenu={(e) => e.preventDefault()}
                     whileHover={{ scale: 1.05 }}
                     whileTap={{ scale: 0.92 }}
-                    aria-label="Tambah Transaksi atau Scan"
-                    className="h-14 w-14 rounded-full bg-emerald-600 hover:bg-emerald-700 dark:bg-emerald-500 dark:hover:bg-emerald-400 flex items-center justify-center shadow-lg -mt-6 transition-all"
+                    aria-label="Catat transaksi cepat (tahan untuk opsi lain)"
+                    title="Tap: catat cepat · Tahan: opsi lain"
+                    className={cn(
+                      'relative h-14 w-14 rounded-full bg-emerald-600 hover:bg-emerald-700 dark:bg-emerald-500 dark:hover:bg-emerald-400 flex items-center justify-center shadow-lg -mt-6 transition-all select-none touch-manipulation [-webkit-touch-callout:none]',
+                      pressing && 'scale-95 ring-4 ring-emerald-400/40'
+                    )}
                     style={{ boxShadow: '0 4px 20px rgba(16,185,129,0.4)' }}
                   >
                     <Plus className="h-7 w-7 text-white dark:text-slate-950 font-bold" strokeWidth={2.75} />
+                    <span
+                      aria-hidden="true"
+                      className="absolute -top-0.5 -right-0.5 h-4 min-w-4 px-1 rounded-full bg-emerald-950/90 border border-white/30 flex items-center justify-center text-[8px] font-bold text-white leading-none"
+                    >
+                      ···
+                    </span>
                   </motion.button>
                 )
               }

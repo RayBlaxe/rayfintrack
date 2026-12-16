@@ -16,7 +16,7 @@ export function MenuGrid() {
   const items = MENU_ITEMS.filter((item) => !DOCK_HREFS.has(item.href))
 
   return (
-    <div className="px-5 lg:hidden">
+    <div className="lg:hidden">
       <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500 mb-2">
         Menu lainnya
       </p>

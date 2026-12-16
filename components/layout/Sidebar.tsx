@@ -15,6 +15,7 @@ import {
   FolderTree,
   Brain,
   ReceiptText,
+  Plus,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { ThemeToggle } from '@/components/shared/ThemeToggle'
@@ -38,7 +39,11 @@ export const APP_NAV_ITEMS = [
  * Desktop-only (lg+) sidebar. Hidden on mobile/tablet, where the floating dock
  * serves as the primary navigation.
  */
-export function Sidebar() {
+interface SidebarProps {
+  onAddTransaction?: () => void
+}
+
+export function Sidebar({ onAddTransaction }: SidebarProps) {
   const pathname = usePathname()
 
   return (
@@ -56,6 +61,22 @@ export function Sidebar() {
           <p className="text-[10px] text-slate-500 dark:text-slate-400 font-medium -mt-1">Wealth & Expense</p>
         </div>
       </div>
+
+      {/* Quick-add CTA */}
+      {onAddTransaction && (
+        <div className="px-3 pt-3">
+          <button
+            type="button"
+            onClick={onAddTransaction}
+            title="Catat transaksi baru (N)"
+            className="w-full flex items-center justify-center gap-2 px-3 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold shadow-sm shadow-emerald-500/20 transition-all active:scale-95"
+          >
+            <Plus className="h-4 w-4" strokeWidth={2.75} />
+            <span>Catat Transaksi</span>
+            <kbd className="ml-auto text-[10px] font-semibold bg-white/20 rounded-md px-1.5 py-0.5 leading-none">N</kbd>
+          </button>
+        </div>
+      )}
 
       {/* Navigation */}
       <nav className="flex-1 p-3 space-y-0.5 overflow-y-auto">

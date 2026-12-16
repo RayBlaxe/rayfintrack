@@ -36,7 +36,7 @@ export function HeroCard({
       initial={{ opacity: 0, y: 12 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.4, delay: 0.1 }}
-      className="mx-5 rounded-3xl p-6 hero-gradient overflow-hidden relative"
+      className="rounded-3xl p-6 hero-gradient overflow-hidden relative"
     >
       {/* Decorative circles */}
       <div className="absolute -top-10 -right-10 h-40 w-40 rounded-full bg-white/5" />

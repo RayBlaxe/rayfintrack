@@ -414,7 +414,7 @@ export default function InsightsPage() {
                     tickLine={false}
                   />
                   <YAxis
-                    tickFormatter={(v: number) => formatRupiahCompact(v)}
+                    tickFormatter={(v: number) => (v === 0 ? '' : formatRupiahCompact(v))}
                     tick={{ fontSize: 11, fill: '#94a3b8' }}
                     axisLine={false}
                     tickLine={false}

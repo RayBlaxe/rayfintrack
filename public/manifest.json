@@ -33,24 +33,19 @@
   ],
   "shortcuts": [
     {
-      "name": "Transaksi",
-      "url": "/transactions",
-      "description": "Lihat semua transaksi"
+      "name": "Catat Pengeluaran",
+      "url": "/?action=add",
+      "description": "Langsung buka formulir catat transaksi"
     },
     {
-      "name": "AI Advisor",
+      "name": "Scan Struk",
+      "url": "/scanner",
+      "description": "Scan struk belanja jadi transaksi"
+    },
+    {
+      "name": "Tanya AI Advisor",
       "url": "/advisor",
       "description": "Konsultasi finansial & catat transaksi"
-    },
-    {
-      "name": "Dompet & Aset",
-      "url": "/wallets",
-      "description": "Kelola rekening dan aset"
-    },
-    {
-      "name": "Budget",
-      "url": "/budgets",
-      "description": "Kelola anggaran"
     }
   ]
 }

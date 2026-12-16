@@ -1,24 +1,22 @@
 'use client'
 
-import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { motion, AnimatePresence } from 'framer-motion'
-import { Camera, MessageSquare, PenLine, PlusCircle } from 'lucide-react'
-import { AddTransactionModal } from '@/components/transactions/AddTransactionModal'
+import { Camera, MessageSquare, PenLine } from 'lucide-react'
 
 interface Props {
   open: boolean
   onClose: () => void
+  onAddTransaction: () => void
 }
 
-export function FABMenu({ open, onClose }: Props) {
+export function FABMenu({ open, onClose, onAddTransaction }: Props) {
   const router = useRouter()
-  const [showManualModal, setShowManualModal] = useState(false)
 
   const handleActionClick = (action: { type: string; href?: string }) => {
     onClose()
     if (action.type === 'manual') {
-      setShowManualModal(true)
+      onAddTransaction()
     } else if (action.href) {
       router.push(action.href)
     }
@@ -26,11 +24,6 @@ export function FABMenu({ open, onClose }: Props) {
 
   return (
     <>
-      <AddTransactionModal
-        open={showManualModal}
-        onClose={() => setShowManualModal(false)}
-      />
-
       <AnimatePresence>
         {open && (
           <>

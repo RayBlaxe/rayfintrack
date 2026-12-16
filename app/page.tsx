@@ -258,84 +258,97 @@ export default function DashboardPage() {
         {isInitialLoading ? (
           <DashboardSkeleton />
         ) : (
-          <>
-            <HeroCard
-              safeToSpendDaily={metrics.safeToSpendDaily ?? 0}
-              todayExpense={todayExpense}
-              todayIncome={todayIncome}
-              monthExpense={metrics.totalExpenseThisMonth}
-              monthIncome={metrics.totalIncomeThisMonth}
-              unpaidBillsThisMonth={metrics.unpaidBillsThisMonth}
-              isPastMonth={!isCurrentMonth}
-              periodLabel={formatMonthYear(date)}
-            />
-
-            {/* Daily Budget Tracker Widget — only meaningful for the current month */}
-            {isCurrentMonth && (
-              <div className="px-5">
-                <DailyBudgetCard
-                  todayFoodExpense={todayFoodExpense}
-                  todayTotalExpense={todayExpense}
+          <div className="px-5 flex flex-col gap-5">
+            {/* Above the fold: daily + monthly status side by side on desktop */}
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+              <div className={`min-w-0 ${isCurrentMonth ? 'lg:col-span-7' : 'lg:col-span-12'}`}>
+                <HeroCard
                   safeToSpendDaily={metrics.safeToSpendDaily ?? 0}
-                  hasMonthlyBudget={metrics.totalBudgetThisMonth > 0}
+                  todayExpense={todayExpense}
+                  todayIncome={todayIncome}
+                  monthExpense={metrics.totalExpenseThisMonth}
+                  monthIncome={metrics.totalIncomeThisMonth}
+                  unpaidBillsThisMonth={metrics.unpaidBillsThisMonth}
+                  isPastMonth={!isCurrentMonth}
+                  periodLabel={formatMonthYear(date)}
                 />
               </div>
-            )}
+
+              {/* Daily Budget Tracker Widget — only meaningful for the current month */}
+              {isCurrentMonth && (
+                <div className="min-w-0 lg:col-span-5">
+                  <DailyBudgetCard
+                    todayFoodExpense={todayFoodExpense}
+                    todayTotalExpense={todayExpense}
+                    safeToSpendDaily={metrics.safeToSpendDaily ?? 0}
+                    hasMonthlyBudget={metrics.totalBudgetThisMonth > 0}
+                  />
+                </div>
+              )}
+            </div>
 
             <MenuGrid />
 
-            <div className="px-5">
-              <NeedsWantsSavings
-                needsAmount={needsTotal}
-                wantsAmount={wantsTotal}
-                savingsAmount={budget503020.savingsAmount}
-                totalIncome={metrics.totalIncomeThisMonth}
-                daysInMonth={daysInMonth}
-                currentDay={isCurrentMonth ? date.getDate() : daysInMonth}
-                totalBudgetLimit={metrics.totalBudgetThisMonth}
-                effectiveBaseline={budget503020.effectiveBaseline}
-                baselineSource={budget503020.baselineSource}
-                needsPacingStatus={budget503020.needsPacingStatus}
-                isPastMonth={!isCurrentMonth}
-                onRefresh={handleRefreshAll}
-              />
-            </div>
+            {/* Desktop: left 7 cols (50/30/20 + calendar), right 5 cols (bills + health + recent).
+                Mobile keeps the existing single-column order via `contents` + order-*. */}
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+              <div className="contents lg:col-span-7 lg:flex lg:flex-col lg:gap-5">
+                <div className="order-1 min-w-0">
+                  <NeedsWantsSavings
+                    needsAmount={needsTotal}
+                    wantsAmount={wantsTotal}
+                    savingsAmount={budget503020.savingsAmount}
+                    totalIncome={metrics.totalIncomeThisMonth}
+                    daysInMonth={daysInMonth}
+                    currentDay={isCurrentMonth ? date.getDate() : daysInMonth}
+                    totalBudgetLimit={metrics.totalBudgetThisMonth}
+                    effectiveBaseline={budget503020.effectiveBaseline}
+                    baselineSource={budget503020.baselineSource}
+                    needsPacingStatus={budget503020.needsPacingStatus}
+                    isPastMonth={!isCurrentMonth}
+                    onRefresh={handleRefreshAll}
+                  />
+                </div>
 
-            <div className="px-5">
-              <UpcomingBillsCard />
-            </div>
+                <div className="order-3 min-w-0">
+                  <CalendarHeatmap
+                    year={date.getFullYear()}
+                    month={date.getMonth() + 1}
+                    dailyExpenses={dailyExpenses}
+                    selectedDate={selectedDate}
+                    onSelectDate={setSelectedDate}
+                  />
+                </div>
+              </div>
 
-            <div className="px-5">
-              <CalendarHeatmap
-                year={date.getFullYear()}
-                month={date.getMonth() + 1}
-                dailyExpenses={dailyExpenses}
-                selectedDate={selectedDate}
-                onSelectDate={setSelectedDate}
-              />
-            </div>
+              <div className="contents lg:col-span-5 lg:flex lg:flex-col lg:gap-5">
+                <div className="order-2 min-w-0">
+                  <UpcomingBillsCard />
+                </div>
 
-            <div className="px-5">
-              <HealthScore
-                netWorth={metrics.netWorth}
-                savingsRate={budget503020.savingsPctOfBaseline}
-                budgetDiscipline={budgetDiscipline}
-                liquidAssets={metrics.liquidAssets}
-                avgMonthlyExpense={hasExpenseHistory ? historicalAvgExpense : budget503020.effectiveBaseline}
-                compositeScore={healthResult.score}
-                compositeLabel={healthResult.label}
-                compositeColor={healthResult.color}
-                compositeBg={healthResult.bg}
-                scoreBreakdown={healthResult.breakdown}
-              />
-            </div>
+                <div className="order-4 min-w-0">
+                  <HealthScore
+                    netWorth={metrics.netWorth}
+                    savingsRate={budget503020.savingsPctOfBaseline}
+                    budgetDiscipline={budgetDiscipline}
+                    liquidAssets={metrics.liquidAssets}
+                    avgMonthlyExpense={hasExpenseHistory ? historicalAvgExpense : budget503020.effectiveBaseline}
+                    compositeScore={healthResult.score}
+                    compositeLabel={healthResult.label}
+                    compositeColor={healthResult.color}
+                    compositeBg={healthResult.bg}
+                    scoreBreakdown={healthResult.breakdown}
+                  />
+                </div>
 
-            <div className="px-5">
-              <RecentTransactions
-                transactions={filteredTransactions}
-              />
+                <div className="order-5 min-w-0">
+                  <RecentTransactions
+                    transactions={filteredTransactions}
+                  />
+                </div>
+              </div>
             </div>
-          </>
+          </div>
         )}
       </motion.div>
     </RealtimeProvider>
