@@ -189,3 +189,26 @@
 .pulse-dot {
   animation: pulse-dot 2s ease-in-out infinite;
 }
+
+/* ── Consistent select chevron ──────────────────────────────
+   Native <select> arrows sit flush against the right border on macOS,
+   which looks misaligned next to inputs that have inner padding. Replace
+   the native arrow with a custom chevron placed at a fixed inset from the
+   right edge (and reserve matching right padding so text never runs under it).
+   Unlayered on purpose so it wins over Tailwind padding utilities. */
+select:not([multiple]):not([size]):not([size="1"]) {
+  -webkit-appearance: none;
+  -moz-appearance: none;
+  appearance: none;
+  padding-right: 2.375rem;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%2364748B' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 0.75rem center;
+  background-size: 1rem 1rem;
+}
+select:not([multiple]):not([size]):not([size="1"]):disabled {
+  opacity: 0.6;
+}
+.dark select:not([multiple]):not([size]):not([size="1"]) {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%2394A3B8' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'/%3E%3C/svg%3E");
+}

@@ -12,6 +12,7 @@ import {
   ACCOUNT_DEBT_BADGE_CLASS,
   getAccountTypeLabel,
   getBankTheme,
+  isDebtAccountType,
   getBrandEdgeBackground,
   getBrandWashBackground,
 } from '@/lib/bankThemes'
@@ -38,7 +39,7 @@ function AccountCard({
 }) {
   const prefersReducedMotion = useReducedMotion()
   const theme = getBankTheme(account.account_name)
-  const isCC = theme.type === 'CREDIT_CARD'
+  const isCC = isDebtAccountType(theme.type)
   const isNegative = account.current_balance < 0
   const displayName = theme.label || account.account_name
   const typeLabel = getAccountTypeLabel(theme.type)
@@ -114,12 +115,36 @@ function AccountCard({
             >
               ID: {account.account_name}
             </p>
+            {/* Mobile: balance stacked under the identity so the name isn't squeezed */}
+            <p
+              className={cn(
+                ACCOUNT_BALANCE_TEXT_CLASS,
+                'sm:hidden mt-1 text-base leading-tight',
+                isCC
+                  ? isNegative
+                    ? 'text-rose-300'
+                    : 'text-slate-50'
+                  : isNegative
+                    ? 'text-rose-600 dark:text-rose-400'
+                    : 'text-slate-950 dark:text-slate-50'
+              )}
+            >
+              {formatRupiah(account.current_balance)}
+            </p>
+            {isCC && isNegative && (
+              <div className="mt-1 sm:hidden">
+                <span className={ACCOUNT_DEBT_BADGE_CLASS}>
+                  <span className="h-1.5 w-1.5 rounded-full bg-rose-400" aria-hidden="true" />
+                  Tagihan Terutang
+                </span>
+              </div>
+            )}
           </div>
         </div>
 
         {/* Right: Hero Balance + Action Affordance */}
         <div className="flex items-center gap-2.5 shrink-0 text-right">
-          <div>
+          <div className="hidden sm:block">
             <p
               className={cn(
                 ACCOUNT_BALANCE_TEXT_CLASS,
@@ -195,8 +220,8 @@ export function AccountGroup({
   onAddAccount,
 }: Props) {
   const filtered = showCC
-    ? accounts.filter((a) => getBankTheme(a.account_name).type === 'CREDIT_CARD')
-    : accounts.filter((a) => getBankTheme(a.account_name).type !== 'CREDIT_CARD')
+    ? accounts.filter((a) => isDebtAccountType(getBankTheme(a.account_name).type))
+    : accounts.filter((a) => !isDebtAccountType(getBankTheme(a.account_name).type))
 
   if (filtered.length === 0) return null
 

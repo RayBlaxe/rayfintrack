@@ -5,6 +5,7 @@ import './globals.css'
 import { AppShell } from '@/components/layout/AppShell'
 import { ServiceWorkerRegister } from '@/components/shared/ServiceWorkerRegister'
 import { InstallPromptBanner } from '@/components/pwa/InstallPromptBanner'
+import { Toaster } from '@/components/ui/toast'
 
 const inter = Inter({ subsets: ['latin'], variable: '--font-inter' })
 
@@ -51,6 +52,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           <ServiceWorkerRegister />
           <InstallPromptBanner />
           <AppShell>{children}</AppShell>
+          <Toaster />
         </ThemeProvider>
       </body>
     </html>

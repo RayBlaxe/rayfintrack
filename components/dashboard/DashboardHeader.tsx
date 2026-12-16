@@ -35,11 +35,13 @@ export function DashboardHeader({
   safeToSpendDaily = 0,
 }: Props) {
   const { text, emoji } = getGreeting()
-  const { user } = useAuth()
+  const { user, isLoading } = useAuth()
   const [notificationOpen, setNotificationOpen] = useState(false)
   const [unreadCount, setUnreadCount] = useState(0)
 
-  const displayName = user?.username || process.env.NEXT_PUBLIC_USER_NAME || 'Ray'
+  // No hardcoded fallback name — show a neutral placeholder until the profile loads.
+  const displayName = user?.username || process.env.NEXT_PUBLIC_USER_NAME || ''
+  const greetingPending = isLoading && !displayName
 
   return (
     <>
@@ -52,7 +54,15 @@ export function DashboardHeader({
           <p className="text-slate-500 dark:text-slate-400 text-xs font-semibold">
             {text} {emoji}
           </p>
-          <h1 className="text-slate-900 dark:text-slate-50 text-xl font-bold mt-0.5 tracking-tight">Halo, {displayName}!</h1>
+          {greetingPending ? (
+            <div className="mt-1 space-y-1.5" aria-busy="true" aria-label="Memuat profil">
+              <div className="h-6 w-36 rounded-lg bg-slate-200 dark:bg-slate-800 animate-pulse" />
+            </div>
+          ) : (
+            <h1 className="text-slate-900 dark:text-slate-50 text-xl font-bold mt-0.5 tracking-tight">
+              {displayName ? `Halo, ${displayName}!` : 'Halo!'}
+            </h1>
+          )}
         </motion.div>
 
         <div className="flex items-center gap-2">

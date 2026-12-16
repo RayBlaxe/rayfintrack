@@ -7,7 +7,8 @@ import { NetWorthHero } from '@/components/wallets/NetWorthHero'
 import { AccountGroup } from '@/components/wallets/AccountGroup'
 import { useAccounts } from '@/hooks/useAccounts'
 import { useAssets } from '@/hooks/useAssets'
-import { useTransactions } from '@/hooks/useTransactions'
+import { useHistoricalMonthlyExpense } from '@/hooks/useHistoricalMonthlyExpense'
+import { ErrorBanner, WalletsSkeleton } from '@/components/shared/StateFeedback'
 import { ASSET_TYPE_LABELS, ASSET_TYPE_COLORS } from '@/lib/constants'
 import { formatRupiah, formatRupiahCompact } from '@/lib/formatters'
 import { Plus, Trash2, Pencil, Handshake, AlertCircle } from 'lucide-react'
@@ -38,14 +39,10 @@ export default function WalletsPage() {
   const [editingAccount, setEditingAccount] = useState<Account | null>(null)
   const [reconcilingAccount, setReconcilingAccount] = useState<Account | null>(null)
 
-  const { accounts, loading: accLoading, refetch: refetchAccounts } = useAccounts()
-  const { assets, refetch: refetchAssets } = useAssets()
-  const { transactions } = useTransactions({ date: new Date(), limit: 60 })
-
-  const avgMonthlyExpense = useMemo(() => {
-    const total = transactions.filter(t => t.flow_type === 'EXPENSE').reduce((s, t) => s + t.amount, 0)
-    return total || 1
-  }, [transactions])
+  const { accounts, loading: accLoading, error: accError, refetch: refetchAccounts } = useAccounts()
+  const { assets, loading: assetsLoading, error: assetsError, refetch: refetchAssets } = useAssets()
+  const { avgMonthlyExpense: historicalAvgExpense, hasHistory: hasExpenseHistory } =
+    useHistoricalMonthlyExpense(3)
 
   const assetsByType = useMemo(() => {
     const map: Record<string, typeof assets> = {}
@@ -68,22 +65,22 @@ export default function WalletsPage() {
     <RealtimeProvider>
       <div className="flex flex-col gap-5 pb-8">
         {/* Header */}
-        <div className="px-5 pt-8 pb-2 flex items-center justify-between">
+        <div className="px-5 pt-8 pb-2 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div>
-            <h1 className="text-slate-900 dark:text-slate-50 text-2xl font-black tracking-tight">Dompet & Aset</h1>
-            <p className="text-slate-500 dark:text-slate-400 text-sm mt-1">Gambaran lengkap kekayaan finansialmu</p>
+            <h1 className="text-slate-900 dark:text-slate-50 text-xl sm:text-2xl font-black tracking-tight">Dompet &amp; Aset</h1>
+            <p className="text-slate-500 dark:text-slate-400 text-xs sm:text-sm mt-1">Gambaran lengkap kekayaan finansialmu</p>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 flex-shrink-0">
             <button
               onClick={() => setAddAccountOpen(true)}
-              className="flex items-center gap-1.5 px-3 py-2 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow-md transition-all active:scale-95"
+              className="flex items-center gap-1.5 px-3 py-2 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow-md transition-all active:scale-95 whitespace-nowrap"
             >
               <Plus className="h-4 w-4" strokeWidth={2.5} />
               <span>Rekening Baru</span>
             </button>
             <button
               onClick={() => setAssetModalOpen(true)}
-              className="flex items-center gap-1.5 px-3 py-2 rounded-2xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700/60 text-slate-700 dark:text-slate-200 text-xs font-bold shadow-sm transition-all active:scale-95"
+              className="flex items-center gap-1.5 px-3 py-2 rounded-2xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700/60 text-slate-700 dark:text-slate-200 text-xs font-bold shadow-sm transition-all active:scale-95 whitespace-nowrap"
             >
               <Plus className="h-4 w-4" strokeWidth={2.5} />
               <span>Aset Baru</span>
@@ -91,8 +88,30 @@ export default function WalletsPage() {
           </div>
         </div>
 
-        {/* Hero */}
-        <NetWorthHero accounts={accounts} assets={assets} avgMonthlyExpense={avgMonthlyExpense} />
+        {(accError || assetsError) && (
+          <div className="px-5">
+            <ErrorBanner
+              message={accError || assetsError || 'Terjadi kesalahan saat memuat data.'}
+              onRetry={() => {
+                refetchAccounts()
+                refetchAssets()
+              }}
+            />
+          </div>
+        )}
+
+        {accLoading ? (
+          <WalletsSkeleton />
+        ) : (
+          <>
+            {/* Hero */}
+            <NetWorthHero
+              accounts={accounts}
+              assets={assets}
+              avgMonthlyExpense={hasExpenseHistory ? historicalAvgExpense : null}
+            />
+          </>
+        )}
 
         {/* Tab chips */}
         <div className="px-5 flex gap-2 overflow-x-auto scrollbar-hide">
@@ -113,14 +132,29 @@ export default function WalletsPage() {
 
         {/* Account groups */}
         <div className="px-5 flex flex-col gap-4">
-          {(tab === 'all' || tab === 'liquid') && (
+          {!accLoading && (tab === 'all' || tab === 'liquid') && (accounts.length > 0 ? (
             <AccountGroup
               title="💵 Saldo & Tabungan"
               accounts={accounts}
               showCC={false}
               onSelectAccount={setEditingAccount}
             />
-          )}
+          ) : (
+            <div className="bg-white dark:bg-[#111827] rounded-3xl border border-dashed border-slate-300 dark:border-slate-700 p-8 text-center shadow-sm dark:shadow-none">
+              <p className="text-4xl mb-3">👛</p>
+              <p className="text-slate-700 dark:text-slate-300 text-sm font-bold">Belum ada rekening atau dompet.</p>
+              <p className="text-slate-500 dark:text-slate-400 text-xs mt-1 mb-4">
+                Tambahkan dompet pertama supaya kamu bisa mencatat transaksi dan memantau saldo.
+              </p>
+              <button
+                onClick={() => setAddAccountOpen(true)}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white dark:bg-emerald-500 dark:hover:bg-emerald-600 dark:text-slate-950 text-xs font-bold shadow transition-all"
+              >
+                <Plus className="h-4 w-4" />
+                Tambah Rekening Pertama
+              </button>
+            </div>
+          ))}
 
           {(tab === 'all' || tab === 'debt') && (
             <>

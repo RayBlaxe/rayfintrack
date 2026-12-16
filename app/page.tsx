@@ -13,6 +13,7 @@ import { CalendarHeatmap } from '@/components/dashboard/CalendarHeatmap'
 import { HealthScore } from '@/components/dashboard/HealthScore'
 import { RecentTransactions } from '@/components/dashboard/RecentTransactions'
 import { MonthPicker } from '@/components/shared/MonthPicker'
+import { DashboardSkeleton, ErrorBanner } from '@/components/shared/StateFeedback'
 import { useAccounts } from '@/hooks/useAccounts'
 import { useAssets } from '@/hooks/useAssets'
 import { useBudgets } from '@/hooks/useBudgets'
@@ -22,22 +23,52 @@ import { useDashboardMetrics } from '@/hooks/useDashboardMetrics'
 import { useDailyExpenses } from '@/hooks/useDailyExpenses'
 import { useDailyBudgetSettings } from '@/hooks/useDailyBudgetSettings'
 import { useRecurringBills } from '@/hooks/useRecurringBills'
-import { NEEDS_CATEGORIES, WANTS_CATEGORIES } from '@/lib/constants'
+import { useCategories } from '@/hooks/useCategories'
+import { useHistoricalMonthlyExpense } from '@/hooks/useHistoricalMonthlyExpense'
+import { resolveExpenseBucket, type CategoryBucket } from '@/lib/categoryBuckets'
 import { compute503020, computeFinancialHealthScore } from '@/lib/financialEngine'
 import { getPersonalLiabilities } from '@/lib/liabilities'
+import { formatMonthYear } from '@/lib/formatters'
 
 export default function DashboardPage() {
   const [date, setDate] = useState(new Date())
   const [selectedDate, setSelectedDate] = useState<string | null>(null)
+  // Bumped whenever data is refreshed manually (e.g. custom 50/30/20 target saved in
+  // localStorage) so the derived baseline memo recomputes without a page reload.
+  const [baselineTick, setBaselineTick] = useState(0)
 
-  const { accounts, refetch: refetchAccounts } = useAccounts()
+  const {
+    accounts,
+    loading: accountsLoading,
+    error: accountsError,
+    refetch: refetchAccounts,
+  } = useAccounts()
   const { assets } = useAssets()
-  const { budgets, refetch: refetchBudgets } = useBudgets(date)
+  const {
+    budgets,
+    loading: budgetsLoading,
+    error: budgetsError,
+    refetch: refetchBudgets,
+  } = useBudgets(date)
   const { goals } = useGoals()
-  const { transactions, refetch: refetchTransactions } = useTransactions({ date, limit: 200 })
+  const {
+    transactions,
+    loading: transactionsLoading,
+    error: transactionsError,
+    refetch: refetchTransactions,
+  } = useTransactions({ date, limit: 5000 })
   const { dailyExpenses } = useDailyExpenses(date)
   const { settings: dailySettings } = useDailyBudgetSettings()
   const { bills, payments } = useRecurringBills()
+  const { categories } = useCategories()
+  const { avgMonthlyExpense: historicalAvgExpense, hasHistory: hasExpenseHistory } =
+    useHistoricalMonthlyExpense(3)
+
+  // True only for the real current calendar month (WIB/local clock)
+  const isCurrentMonth = useMemo(() => {
+    const now = new Date()
+    return date.getFullYear() === now.getFullYear() && date.getMonth() === now.getMonth()
+  }, [date])
 
   // Today's figures (WIB timezone)
   const todayStr = useMemo(() => {
@@ -91,10 +122,26 @@ export default function DashboardPage() {
       .reduce((s, t) => s + t.amount, 0)
   , [transactions, todayStr])
 
-  // Categorized expenses
+  // Categorized expenses — bucket comes from the user's category list (defaults +
+  // custom), and every category maps to needs or wants so that
+  // Needs + Wants always equals total expenses.
   const expenseOnly = useMemo(() => transactions.filter(t => t.flow_type === 'EXPENSE'), [transactions])
-  const needsTotal  = useMemo(() => expenseOnly.filter(t => NEEDS_CATEGORIES.includes(t.category)).reduce((s, t) => s + t.amount, 0), [expenseOnly])
-  const wantsTotal  = useMemo(() => expenseOnly.filter(t => WANTS_CATEGORIES.includes(t.category)).reduce((s, t) => s + t.amount, 0), [expenseOnly])
+  const bucketMap = useMemo<Map<string, CategoryBucket>>(
+    () => new Map(categories.map((c) => [c.name, c.budget_bucket as CategoryBucket])),
+    [categories]
+  )
+  const needsTotal = useMemo(
+    () => expenseOnly.filter(t => resolveExpenseBucket(t.category, bucketMap) === 'needs').reduce((s, t) => s + t.amount, 0),
+    [expenseOnly, bucketMap]
+  )
+  const wantsTotal = useMemo(
+    () => expenseOnly.filter(t => resolveExpenseBucket(t.category, bucketMap) === 'wants').reduce((s, t) => s + t.amount, 0),
+    [expenseOnly, bucketMap]
+  )
+  const savingsSpentTotal = useMemo(
+    () => expenseOnly.filter(t => resolveExpenseBucket(t.category, bucketMap) === 'savings').reduce((s, t) => s + t.amount, 0),
+    [expenseOnly, bucketMap]
+  )
 
   const daysInMonth = new Date(date.getFullYear(), date.getMonth() + 1, 0).getDate()
 
@@ -105,10 +152,13 @@ export default function DashboardPage() {
       wantsTotal,
       metrics.totalBudgetThisMonth,
       metrics.totalIncomeThisMonth,
-      date.getDate(),
-      daysInMonth
+      isCurrentMonth ? date.getDate() : daysInMonth,
+      daysInMonth,
+      undefined,
+      savingsSpentTotal
     )
-  }, [needsTotal, wantsTotal, metrics.totalBudgetThisMonth, metrics.totalIncomeThisMonth, date, daysInMonth])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [needsTotal, wantsTotal, savingsSpentTotal, metrics.totalBudgetThisMonth, metrics.totalIncomeThisMonth, date, daysInMonth, isCurrentMonth, baselineTick])
 
   // Budget discipline score (0–100)
   const budgetDiscipline = useMemo(() =>
@@ -137,7 +187,8 @@ export default function DashboardPage() {
       metrics.ccDebt,
       personalDebts,
       totalAssetValue,
-      transactions.length === 0 && metrics.totalIncomeThisMonth === 0 && metrics.totalBudgetThisMonth === 0
+      transactions.length === 0 && metrics.totalIncomeThisMonth === 0 && metrics.totalBudgetThisMonth === 0,
+      hasExpenseHistory ? historicalAvgExpense : null
     )
   }, [
     needsTotal,
@@ -151,6 +202,8 @@ export default function DashboardPage() {
     transactions.length,
     metrics.totalIncomeThisMonth,
     metrics.totalBudgetThisMonth,
+    hasExpenseHistory,
+    historicalAvgExpense,
   ])
 
   // Filtered transactions by calendar click
@@ -161,10 +214,14 @@ export default function DashboardPage() {
   , [transactions, selectedDate])
 
   function handleRefreshAll() {
+    setBaselineTick((t) => t + 1)
     refetchAccounts()
     refetchBudgets()
     refetchTransactions()
   }
+
+  const isInitialLoading = accountsLoading || budgetsLoading || transactionsLoading
+  const loadError = accountsError || budgetsError || transactionsError
 
   return (
     <RealtimeProvider>
@@ -188,76 +245,94 @@ export default function DashboardPage() {
           <MonthPicker date={date} onChange={setDate} />
         </div>
 
-        <HeroCard
-          safeToSpendDaily={metrics.safeToSpendDaily ?? 0}
-          todayExpense={todayExpense}
-          todayIncome={todayIncome}
-          monthExpense={metrics.totalExpenseThisMonth}
-          monthIncome={metrics.totalIncomeThisMonth}
-          unpaidBillsThisMonth={metrics.unpaidBillsThisMonth}
-        />
+        {loadError && (
+          <div className="px-5">
+            <ErrorBanner message={loadError} onRetry={handleRefreshAll} />
+          </div>
+        )}
 
-        {/* Daily Budget Tracker Widget */}
-        <div className="px-5">
-          <DailyBudgetCard
-            todayFoodExpense={todayFoodExpense}
-            todayTotalExpense={todayExpense}
-            safeToSpendDaily={metrics.safeToSpendDaily ?? 0}
-          />
-        </div>
+        {isInitialLoading ? (
+          <DashboardSkeleton />
+        ) : (
+          <>
+            <HeroCard
+              safeToSpendDaily={metrics.safeToSpendDaily ?? 0}
+              todayExpense={todayExpense}
+              todayIncome={todayIncome}
+              monthExpense={metrics.totalExpenseThisMonth}
+              monthIncome={metrics.totalIncomeThisMonth}
+              unpaidBillsThisMonth={metrics.unpaidBillsThisMonth}
+              isPastMonth={!isCurrentMonth}
+              periodLabel={formatMonthYear(date)}
+            />
 
-        <MenuGrid />
+            {/* Daily Budget Tracker Widget — only meaningful for the current month */}
+            {isCurrentMonth && (
+              <div className="px-5">
+                <DailyBudgetCard
+                  todayFoodExpense={todayFoodExpense}
+                  todayTotalExpense={todayExpense}
+                  safeToSpendDaily={metrics.safeToSpendDaily ?? 0}
+                  hasMonthlyBudget={metrics.totalBudgetThisMonth > 0}
+                />
+              </div>
+            )}
 
-        <div className="px-5">
-          <NeedsWantsSavings
-            needsAmount={needsTotal}
-            wantsAmount={wantsTotal}
-            savingsAmount={budget503020.savingsAmount}
-            totalIncome={metrics.totalIncomeThisMonth}
-            daysInMonth={daysInMonth}
-            currentDay={date.getDate()}
-            totalBudgetLimit={metrics.totalBudgetThisMonth}
-            effectiveBaseline={budget503020.effectiveBaseline}
-            baselineSource={budget503020.baselineSource}
-            needsPacingStatus={budget503020.needsPacingStatus}
-            onRefresh={handleRefreshAll}
-          />
-        </div>
+            <MenuGrid />
 
-        <div className="px-5">
-          <UpcomingBillsCard />
-        </div>
+            <div className="px-5">
+              <NeedsWantsSavings
+                needsAmount={needsTotal}
+                wantsAmount={wantsTotal}
+                savingsAmount={budget503020.savingsAmount}
+                totalIncome={metrics.totalIncomeThisMonth}
+                daysInMonth={daysInMonth}
+                currentDay={isCurrentMonth ? date.getDate() : daysInMonth}
+                totalBudgetLimit={metrics.totalBudgetThisMonth}
+                effectiveBaseline={budget503020.effectiveBaseline}
+                baselineSource={budget503020.baselineSource}
+                needsPacingStatus={budget503020.needsPacingStatus}
+                isPastMonth={!isCurrentMonth}
+                onRefresh={handleRefreshAll}
+              />
+            </div>
 
-        <div className="px-5">
-          <CalendarHeatmap
-            year={date.getFullYear()}
-            month={date.getMonth() + 1}
-            dailyExpenses={dailyExpenses}
-            selectedDate={selectedDate}
-            onSelectDate={setSelectedDate}
-          />
-        </div>
+            <div className="px-5">
+              <UpcomingBillsCard />
+            </div>
 
-        <div className="px-5">
-          <HealthScore
-            netWorth={metrics.netWorth}
-            savingsRate={budget503020.savingsPctOfBaseline}
-            budgetDiscipline={budgetDiscipline}
-            liquidAssets={metrics.liquidAssets}
-            avgMonthlyExpense={budget503020.effectiveBaseline}
-            compositeScore={healthResult.score}
-            compositeLabel={healthResult.label}
-            compositeColor={healthResult.color}
-            compositeBg={healthResult.bg}
-            scoreBreakdown={healthResult.breakdown}
-          />
-        </div>
+            <div className="px-5">
+              <CalendarHeatmap
+                year={date.getFullYear()}
+                month={date.getMonth() + 1}
+                dailyExpenses={dailyExpenses}
+                selectedDate={selectedDate}
+                onSelectDate={setSelectedDate}
+              />
+            </div>
 
-        <div className="px-5">
-          <RecentTransactions
-            transactions={filteredTransactions}
-          />
-        </div>
+            <div className="px-5">
+              <HealthScore
+                netWorth={metrics.netWorth}
+                savingsRate={budget503020.savingsPctOfBaseline}
+                budgetDiscipline={budgetDiscipline}
+                liquidAssets={metrics.liquidAssets}
+                avgMonthlyExpense={hasExpenseHistory ? historicalAvgExpense : budget503020.effectiveBaseline}
+                compositeScore={healthResult.score}
+                compositeLabel={healthResult.label}
+                compositeColor={healthResult.color}
+                compositeBg={healthResult.bg}
+                scoreBreakdown={healthResult.breakdown}
+              />
+            </div>
+
+            <div className="px-5">
+              <RecentTransactions
+                transactions={filteredTransactions}
+              />
+            </div>
+          </>
+        )}
       </motion.div>
     </RealtimeProvider>
   )

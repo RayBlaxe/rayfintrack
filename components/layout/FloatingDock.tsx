@@ -24,7 +24,7 @@ export function FloatingDock() {
     <>
       <FABMenu open={fabOpen} onClose={() => setFabOpen(false)} />
 
-      <div className="fixed bottom-4 left-0 right-0 z-40 flex justify-center px-4 pointer-events-none">
+      <div className="fixed bottom-[max(1rem,env(safe-area-inset-bottom))] left-0 right-0 z-40 flex justify-center px-4 pointer-events-none lg:hidden">
         <div className="pointer-events-auto w-full max-w-sm">
           <div className="flex items-center justify-around bg-white/95 dark:bg-[#111827]/95 backdrop-blur-2xl border border-slate-200 dark:border-slate-800 rounded-[2rem] px-2 py-2 shadow-xl dark:shadow-2xl shadow-slate-300/40 dark:shadow-black/60 transition-colors">
             {NAV_ITEMS.map((item, i) => {

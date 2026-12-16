@@ -10,6 +10,10 @@ interface Props {
   monthExpense: number
   monthIncome: number
   unpaidBillsThisMonth?: number
+  /** True when the dashboard is viewing a past (already completed) month. */
+  isPastMonth?: boolean
+  /** e.g. "November 2026" — used as the hero label for past months. */
+  periodLabel?: string
 }
 
 export function HeroCard({
@@ -19,9 +23,13 @@ export function HeroCard({
   monthExpense,
   monthIncome,
   unpaidBillsThisMonth = 0,
+  isPastMonth = false,
+  periodLabel,
 }: Props) {
   const hasSpentToday = todayExpense > 0
   const overBudget = safeToSpendDaily < 0
+  const netMonth = monthIncome - monthExpense
+  const isSurplus = netMonth >= 0
 
   return (
     <motion.div
@@ -35,27 +43,50 @@ export function HeroCard({
       <div className="absolute -bottom-6 -left-6 h-28 w-28 rounded-full bg-white/5" />
 
       {/* Header */}
-      <p className="text-white/60 text-xs font-semibold uppercase tracking-widest mb-4">Sekilas Hari Ini</p>
+      <p className="text-white/60 text-xs font-semibold uppercase tracking-widest mb-4">
+        {isPastMonth ? `Ringkasan ${periodLabel ?? 'Bulan Tersebut'}` : 'Sekilas Hari Ini'}
+      </p>
 
-      {/* Safe to spend */}
-      <div className="mb-5">
-        <p className="text-white/50 text-sm mb-1">Aman dibelanjakan hari ini</p>
-        <motion.p
-          className={`text-4xl font-bold tracking-tight ${
-            overBudget ? 'text-[#FF85A1]' : 'text-[#CCFF00]'
-          }`}
-          key={safeToSpendDaily}
-          initial={{ scale: 0.95 }}
-          animate={{ scale: 1 }}
-        >
-          {overBudget ? 'Overbudget!' : formatRupiah(safeToSpendDaily)}
-        </motion.p>
-        {unpaidBillsThisMonth > 0 && (
-          <p className="text-white/50 text-xs mt-1">
-            sudah dikurangi tagihan bulan ini ({formatRupiah(unpaidBillsThisMonth)})
+      {isPastMonth ? (
+        /* Past month: final monthly summary, no "today" claims */
+        <div className="mb-5">
+          <p className="text-white/50 text-sm mb-1">
+            {isSurplus ? 'Surplus bulan tersebut' : 'Defisit bulan tersebut'}
           </p>
-        )}
-      </div>
+          <motion.p
+            className={`text-4xl font-bold tracking-tight ${
+              isSurplus ? 'text-[#CCFF00]' : 'text-[#FF85A1]'
+            }`}
+            key={netMonth}
+            initial={{ scale: 0.95 }}
+            animate={{ scale: 1 }}
+          >
+            {isSurplus ? '' : '−'}
+            {formatRupiah(Math.abs(netMonth))}
+          </motion.p>
+          <p className="text-white/50 text-xs mt-1">Total pemasukan − total pengeluaran</p>
+        </div>
+      ) : (
+        /* Safe to spend */
+        <div className="mb-5">
+          <p className="text-white/50 text-sm mb-1">Aman dibelanjakan hari ini</p>
+          <motion.p
+            className={`text-4xl font-bold tracking-tight ${
+              overBudget ? 'text-[#FF85A1]' : 'text-[#CCFF00]'
+            }`}
+            key={safeToSpendDaily}
+            initial={{ scale: 0.95 }}
+            animate={{ scale: 1 }}
+          >
+            {overBudget ? 'Overbudget!' : formatRupiah(safeToSpendDaily)}
+          </motion.p>
+          {unpaidBillsThisMonth > 0 && (
+            <p className="text-white/50 text-xs mt-1">
+              sudah dikurangi tagihan bulan ini ({formatRupiah(unpaidBillsThisMonth)})
+            </p>
+          )}
+        </div>
+      )}
 
       {/* Income vs Expense */}
       <div className="flex gap-4 mb-5">
@@ -83,7 +114,9 @@ export function HeroCard({
       {/* Status line */}
       <div className="border-t border-white/10 pt-3 flex items-center justify-between">
         <p className="text-white/50 text-xs">
-          {!hasSpentToday
+          {isPastMonth
+            ? 'Bulan sudah selesai · angka final bulan tersebut'
+            : !hasSpentToday
             ? '🎉 Belum ada pengeluaran hari ini'
             : `💸 Sudah belanja ${formatRupiahCompact(todayExpense)} hari ini`}
         </p>

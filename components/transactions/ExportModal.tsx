@@ -5,16 +5,21 @@ import { motion, AnimatePresence } from 'framer-motion'
 import { X, Download, FileText, Table, FileSpreadsheet, Loader2, Calendar } from 'lucide-react'
 import { Transaction } from '@/types'
 import { exportCSV, exportExcel, exportPDF } from '@/lib/export'
+import { showToast } from '@/components/ui/toast'
+import { AlertTriangle } from 'lucide-react'
 
 interface Props {
   open: boolean
   onClose: () => void
   transactions: Transaction[]
+  /** Result of the filters currently applied on the page, if any. */
+  activeTransactions?: Transaction[]
+  activeFilterLabel?: string
 }
 
-type PeriodType = 'monthly' | 'weekly' | 'yearly' | 'custom'
+type PeriodType = 'monthly' | 'weekly' | 'yearly' | 'custom' | 'filtered'
 
-export function ExportModal({ open, onClose, transactions }: Props) {
+export function ExportModal({ open, onClose, transactions, activeTransactions, activeFilterLabel }: Props) {
   const [period, setPeriod] = useState<PeriodType>('monthly')
   const [format, setFormat] = useState<'csv' | 'excel' | 'pdf'>('excel')
   const [isExporting, setIsExporting] = useState(false)
@@ -32,9 +37,31 @@ export function ExportModal({ open, onClose, transactions }: Props) {
   const [startDate, setStartDate] = useState(thirtyDaysAgoStr)
   const [endDate, setEndDate] = useState(todayStr)
 
+  const invalidRange =
+    period === 'custom' && (!startDate || !endDate || startDate > endDate)
+
+  const periodOptions: { id: PeriodType; label: string }[] = [
+    { id: 'monthly', label: 'Bulanan (Bulan Ini)' },
+    { id: 'weekly', label: 'Mingguan (7 Hari)' },
+    { id: 'yearly', label: 'Tahunan (Tahun Ini)' },
+    { id: 'custom', label: 'Rentang Kustom' },
+  ]
+  if (activeTransactions) {
+    periodOptions.push({ id: 'filtered', label: 'Hasil Filter Aktif' })
+  }
+
   // Filter transactions according to selected period
   const { filteredList, periodLabel } = useMemo(() => {
     const now = new Date()
+
+    if (period === 'filtered') {
+      return {
+        filteredList: activeTransactions ?? [],
+        periodLabel: activeFilterLabel
+          ? `Filter aktif: ${activeFilterLabel}`
+          : 'Sesuai filter yang aktif di halaman transaksi',
+      }
+    }
 
     if (period === 'weekly') {
       const sevenDaysAgo = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000)
@@ -57,9 +84,12 @@ export function ExportModal({ open, onClose, transactions }: Props) {
     }
 
     // Custom
+    if (!startDate || !endDate || startDate > endDate) {
+      return { filteredList: [], periodLabel: 'Rentang tanggal tidak valid' }
+    }
     const list = transactions.filter(t => t.transaction_date >= startDate && t.transaction_date <= endDate)
     return { filteredList: list, periodLabel: `${startDate} s/d ${endDate}` }
-  }, [transactions, period, startDate, endDate, todayStr])
+  }, [transactions, period, startDate, endDate, todayStr, activeTransactions, activeFilterLabel])
 
   if (!open) return null
 
@@ -77,7 +107,7 @@ export function ExportModal({ open, onClose, transactions }: Props) {
       }
       onClose()
     } catch (e: any) {
-      alert(e.message || 'Gagal mengekspor data')
+      showToast(e?.message || 'Gagal mengekspor data', 'error')
     } finally {
       setIsExporting(false)
     }
@@ -126,12 +156,7 @@ export function ExportModal({ open, onClose, transactions }: Props) {
             <div className="space-y-1.5">
               <label className="text-xs font-bold text-slate-700 dark:text-slate-300">Pilih Periode Waktu</label>
               <div className="grid grid-cols-2 gap-2">
-                {[
-                  { id: 'monthly', label: 'Bulanan (Bulan Ini)' },
-                  { id: 'weekly', label: 'Mingguan (7 Hari)' },
-                  { id: 'yearly', label: 'Tahunan (Tahun Ini)' },
-                  { id: 'custom', label: 'Rentang Kustom' },
-                ].map((item) => (
+                {periodOptions.map((item) => (
                   <button
                     key={item.id}
                     type="button"
@@ -165,10 +190,17 @@ export function ExportModal({ open, onClose, transactions }: Props) {
                   <input
                     type="date"
                     value={endDate}
+                    min={startDate || undefined}
                     onChange={(e) => setEndDate(e.target.value)}
                     className="w-full h-9 px-2 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg text-xs font-mono"
                   />
                 </div>
+                {invalidRange && (
+                  <div className="col-span-2 flex items-start gap-1.5 text-[11px] font-semibold text-rose-600 dark:text-rose-400">
+                    <AlertTriangle className="h-3.5 w-3.5 mt-px flex-shrink-0" />
+                    <span>Tanggal mulai harus lebih awal atau sama dengan tanggal akhir.</span>
+                  </div>
+                )}
               </div>
             )}
 
@@ -246,7 +278,7 @@ export function ExportModal({ open, onClose, transactions }: Props) {
             <button
               type="button"
               onClick={handleExport}
-              disabled={isExporting || filteredList.length === 0}
+              disabled={isExporting || filteredList.length === 0 || invalidRange}
               className="flex items-center gap-2 px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow-md transition-all disabled:opacity-50"
             >
               {isExporting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}

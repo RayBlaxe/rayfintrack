@@ -2,11 +2,12 @@
 
 import React, { useMemo } from 'react'
 import { Search, RotateCcw } from 'lucide-react'
-import { Transaction, FlowType, AccountName } from '@/types'
+import { Account, Transaction, FlowType, AccountName } from '@/types'
 import { ACCOUNT_LABELS, CATEGORY_EMOJI } from '@/lib/constants'
 
 interface Props {
   transactions: Transaction[]
+  accounts: Account[]
   query: string
   onQueryChange: (q: string) => void
   selectedAccount: string
@@ -22,6 +23,7 @@ interface Props {
 
 export function TransactionFilterBar({
   transactions,
+  accounts,
   query,
   onQueryChange,
   selectedAccount,
@@ -41,15 +43,17 @@ export function TransactionFilterBar({
     selectedFlow !== 'ALL' ||
     sortBy !== 'DATE_DESC'
 
-  // Extract unique accounts & categories present in dataset
+  // Wallets owned by the user + any legacy account name still present in the
+  // month's transactions (so orphaned rows remain filterable).
   const availableAccounts = useMemo(() => {
     const set = new Set<string>()
+    for (const a of accounts) set.add(a.account_name)
     for (const t of transactions) {
       if (t.source_account) set.add(t.source_account)
       if (t.destination_account) set.add(t.destination_account)
     }
     return Array.from(set).sort()
-  }, [transactions])
+  }, [accounts, transactions])
 
   const availableCategories = useMemo(() => {
     const set = new Set<string>()
@@ -68,7 +72,7 @@ export function TransactionFilterBar({
           type="text"
           value={query}
           onChange={(e) => onQueryChange(e.target.value)}
-          placeholder="Cari transaksi, merchant, deskripsi..."
+          placeholder="Cari deskripsi, merchant, kategori, nominal, dompet..."
           className="w-full pl-10 pr-4 py-2 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded-2xl text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 transition-all"
         />
       </div>

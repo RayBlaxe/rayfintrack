@@ -1,19 +1,23 @@
 'use client'
 
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useMemo } from 'react'
+import Link from 'next/link'
 import { RealtimeProvider } from '@/components/dashboard/RealtimeProvider'
 import { BudgetProgressList } from '@/components/dashboard/BudgetProgressList'
 import { DailyBudgetModal } from '@/components/dashboard/DailyBudgetModal'
 import { AddBudgetModal } from '@/components/budgets/AddBudgetModal'
 import { EditBudgetModal } from '@/components/budgets/EditBudgetModal'
 import { MonthPicker } from '@/components/shared/MonthPicker'
+import { ErrorBanner } from '@/components/shared/StateFeedback'
+import { Skeleton } from '@/components/ui/skeleton'
 import { useBudgets } from '@/hooks/useBudgets'
+import { useTransactions } from '@/hooks/useTransactions'
 import { useDailyBudgetSettings } from '@/hooks/useDailyBudgetSettings'
 import { formatRupiahCompact, getMonthYearKey } from '@/lib/formatters'
 import { fetchBudgets, insertBudget } from '@/lib/queries'
 import { triggerRefresh } from '@/lib/realtimeEvents'
 import { BudgetWithSpending } from '@/types'
-import { Utensils, Wallet, Settings2, Sparkles } from 'lucide-react'
+import { Utensils, Wallet, Settings2, Info } from 'lucide-react'
 
 export default function BudgetsPage() {
   const [date, setDate] = useState(new Date())
@@ -25,7 +29,8 @@ export default function BudgetsPage() {
     type: 'info' | 'success' | 'error'
     message: string
   } | null>(null)
-  const { budgets, loading, refetch } = useBudgets(date)
+  const { budgets, loading, error, refetch } = useBudgets(date)
+  const { transactions } = useTransactions({ date, limit: 5000 })
   const { settings: dailySettings, updateSettings: updateDailySettings } = useDailyBudgetSettings()
 
   const monthYear = getMonthYearKey(date)
@@ -86,6 +91,15 @@ export default function BudgetsPage() {
   const totalSpent = budgets.reduce((s, b) => s + b.spent, 0)
   const overBudget = budgets.filter((b) => b.pct >= 100).length
 
+  // Expenses that fall outside any budgeted category this month
+  const unbudgeted = useMemo(() => {
+    const budgeted = new Set(budgets.map((b) => b.category))
+    const total = transactions
+      .filter((t) => t.flow_type === 'EXPENSE' && !budgeted.has(t.category))
+      .reduce((s, t) => s + t.amount, 0)
+    return { total, hasBudgets: budgets.length > 0 }
+  }, [transactions, budgets])
+
   return (
     <RealtimeProvider>
       <div className="flex flex-col gap-5 pb-8">
@@ -98,19 +112,37 @@ export default function BudgetsPage() {
           <MonthPicker date={date} onChange={setDate} />
         </div>
 
+        {error && (
+          <div className="px-5">
+            <ErrorBanner message={error} onRetry={refetch} />
+          </div>
+        )}
+
         {/* Monthly Summary Cards */}
         <div className="px-5 grid grid-cols-3 gap-2.5">
           <div className="bg-white dark:bg-[#111827] p-3.5 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm transition-colors">
             <p className="text-[10px] text-slate-500 dark:text-slate-400 font-bold uppercase mb-1">Total Pagu</p>
-            <p className="text-sm font-black font-mono text-slate-900 dark:text-slate-50">{formatRupiahCompact(totalLimit)}</p>
+            {loading ? (
+              <Skeleton className="h-4 w-16" />
+            ) : (
+              <p className="text-sm font-black font-mono text-slate-900 dark:text-slate-50">{formatRupiahCompact(totalLimit)}</p>
+            )}
           </div>
           <div className="bg-white dark:bg-[#111827] p-3.5 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm transition-colors">
             <p className="text-[10px] text-slate-500 dark:text-slate-400 font-bold uppercase mb-1">Terpakai</p>
-            <p className="text-sm font-black font-mono text-rose-600 dark:text-rose-400">{formatRupiahCompact(totalSpent)}</p>
+            {loading ? (
+              <Skeleton className="h-4 w-16" />
+            ) : (
+              <p className="text-sm font-black font-mono text-rose-600 dark:text-rose-400">{formatRupiahCompact(totalSpent)}</p>
+            )}
           </div>
           <div className="bg-white dark:bg-[#111827] p-3.5 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm transition-colors">
             <p className="text-[10px] text-slate-500 dark:text-slate-400 font-bold uppercase mb-1">Overbudget</p>
-            <p className="text-sm font-black font-mono text-amber-600 dark:text-amber-400">{overBudget} Kat</p>
+            {loading ? (
+              <Skeleton className="h-4 w-16" />
+            ) : (
+              <p className="text-sm font-black font-mono text-amber-600 dark:text-amber-400">{overBudget} Kat</p>
+            )}
           </div>
         </div>
 
@@ -186,15 +218,41 @@ export default function BudgetsPage() {
           />
         </div>
 
-        {/* Telegram Shortcut Info */}
-        <div className="mx-5 bg-slate-100/80 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800 rounded-3xl p-5 space-y-2 transition-colors">
-          <div className="flex items-center gap-2 text-emerald-700 dark:text-emerald-400">
-            <Sparkles className="h-4 w-4" />
-            <span className="text-xs font-bold">Sinkronisasi Fleksibel</span>
+        {/* Scope note for "Terpakai" */}
+        <div className="mx-5 bg-slate-100/80 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800 rounded-3xl p-4 space-y-2 transition-colors">
+          <div className="flex items-center gap-2 text-slate-700 dark:text-slate-200">
+            <Info className="h-4 w-4 text-emerald-700 dark:text-emerald-400" />
+            <span className="text-xs font-bold">Dari mana angka &ldquo;Terpakai&rdquo; berasal?</span>
           </div>
-          <p className="text-xs text-slate-600 dark:text-slate-400">
-            Pagu anggaran tersinkronisasi otomatis dengan AI Advisor dan analisis 50/30/20 di Dashboard.
-          </p>
+          {loading ? (
+            <Skeleton className="h-3.5 w-3/4" />
+          ) : unbudgeted.hasBudgets ? (
+            <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+              Kartu <span className="font-semibold text-slate-800 dark:text-slate-200">Terpakai</span> hanya
+              menjumlahkan pengeluaran dari <span className="font-semibold text-slate-800 dark:text-slate-200">{budgets.length} kategori</span> yang
+              sudah kamu anggarkan bulan ini.
+              {unbudgeted.total > 0 ? (
+                <>
+                  {' '}Masih ada{' '}
+                  <span className="font-semibold text-amber-700 dark:text-amber-400">
+                    {formatRupiahCompact(unbudgeted.total)}
+                  </span>{' '}
+                  pengeluaran di kategori yang belum dianggarkan —{' '}
+                  <Link href="/transactions" className="font-semibold text-emerald-700 dark:text-emerald-400 underline underline-offset-2">
+                    lihat di Transaksi
+                  </Link>
+                  .
+                </>
+              ) : (
+                ' Tidak ada pengeluaran di luar kategori yang dianggarkan.'
+              )}
+            </p>
+          ) : (
+            <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+              Belum ada anggaran bulan ini. Tambahkan kategori di daftar di bawah supaya pengeluaranmu terpantau —
+              pengeluaran di kategori yang belum dianggarkan tidak dihitung di kartu Terpakai.
+            </p>
+          )}
         </div>
       </div>
 

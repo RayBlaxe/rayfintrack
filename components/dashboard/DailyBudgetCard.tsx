@@ -2,6 +2,7 @@
 
 import { useState } from 'react'
 import { motion } from 'framer-motion'
+import Link from 'next/link'
 import { Utensils, Wallet, Settings2, AlertTriangle } from 'lucide-react'
 import { formatRupiahCompact } from '@/lib/formatters'
 import { useDailyBudgetSettings } from '@/hooks/useDailyBudgetSettings'
@@ -12,12 +13,15 @@ interface Props {
   todayFoodExpense: number
   todayTotalExpense: number
   safeToSpendDaily: number
+  /** False when the user has no monthly category budget at all. */
+  hasMonthlyBudget?: boolean
 }
 
 export function DailyBudgetCard({
   todayFoodExpense,
   todayTotalExpense,
   safeToSpendDaily,
+  hasMonthlyBudget = true,
 }: Props) {
   const { settings, updateSettings } = useDailyBudgetSettings()
   const [modalOpen, setModalOpen] = useState(false)
@@ -116,6 +120,32 @@ export function DailyBudgetCard({
         </div>
 
         {/* General Expense Section */}
+        {!hasMonthlyBudget && settings.useAutoGeneral ? (
+          <div className="p-3.5 bg-amber-50 dark:bg-amber-950/30 rounded-2xl border border-amber-200/80 dark:border-amber-900/50 space-y-2">
+            <div className="flex items-center gap-2.5">
+              <div className="h-7 w-7 rounded-xl bg-amber-500/15 text-amber-600 dark:text-amber-400 flex items-center justify-center">
+                <Wallet className="h-3.5 w-3.5" />
+              </div>
+              <div>
+                <p className="text-slate-900 dark:text-slate-100 text-xs font-bold">
+                  Belum ada anggaran bulanan
+                </p>
+                <p className="text-[10px] text-slate-500 dark:text-slate-400">
+                  Hari ini sudah belanja {formatRupiahCompact(todayTotalExpense)}
+                </p>
+              </div>
+            </div>
+            <p className="text-[11px] text-amber-800 dark:text-amber-300 leading-relaxed">
+              Atur anggaran bulanan dulu supaya batas aman harian bisa dihitung otomatis.
+            </p>
+            <Link
+              href="/budgets"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold transition-colors"
+            >
+              Atur Anggaran
+            </Link>
+          </div>
+        ) : (
         <div className="p-3.5 bg-slate-50 dark:bg-slate-900/60 rounded-2xl border border-slate-200/70 dark:border-slate-800 space-y-2">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2.5">
@@ -168,6 +198,7 @@ export function DailyBudgetCard({
             />
           </div>
         </div>
+        )}
       </motion.div>
 
       <DailyBudgetModal

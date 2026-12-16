@@ -17,6 +17,8 @@ interface Props {
   effectiveBaseline?: number
   baselineSource?: 'USER_TARGET' | 'BUDGET_SUM' | 'REALIZED_INCOME' | 'DEFAULT'
   needsPacingStatus?: 'ON_TRACK' | 'SLIGHTLY_AHEAD' | 'OVERPACING'
+  /** True when viewing an already-completed month (no pacing / "Hari ke-X"). */
+  isPastMonth?: boolean
   onRefresh?: () => void
 }
 
@@ -83,6 +85,7 @@ export function NeedsWantsSavings({
   effectiveBaseline: propBaseline,
   baselineSource = 'BUDGET_SUM',
   needsPacingStatus = 'ON_TRACK',
+  isPastMonth = false,
   onRefresh,
 }: Props) {
   const [showModal, setShowModal] = useState(false)
@@ -102,9 +105,9 @@ export function NeedsWantsSavings({
   if (needsIsOver) {
     needsNote = `${(needsPct - 50).toFixed(0)}% di atas batas alokasi`
   } else if (needsPacingStatus === 'ON_TRACK') {
-    needsNote = `Aman · Hari ke-${currentDay}`
+    needsNote = isPastMonth ? 'Aman · dalam batas alokasi bulanan' : `Aman · Hari ke-${currentDay}`
   } else {
-    needsNote = `Mendekati limit harian`
+    needsNote = isPastMonth ? 'Mendekati batas alokasi' : 'Mendekati limit harian'
   }
 
   const wantsIsOver = wantsPct > 30
@@ -116,7 +119,9 @@ export function NeedsWantsSavings({
     ? 'Target Custom'
     : baselineSource === 'BUDGET_SUM'
     ? 'Total Limit Anggaran'
-    : 'Pemasukan Terkini'
+    : baselineSource === 'REALIZED_INCOME'
+    ? 'Pemasukan Terkini'
+    : 'Belum diatur (default)'
 
   return (
     <>
@@ -126,7 +131,7 @@ export function NeedsWantsSavings({
             <div className="flex items-center gap-1.5">
               <h2 className="text-slate-900 dark:text-slate-50 font-bold text-sm tracking-tight">Aturan 50 / 30 / 20</h2>
               <span className="text-[10px] font-semibold text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/60 px-1.5 py-0.5 rounded-md">
-                Pacing Aktif
+                {isPastMonth ? 'Bulan Penuh' : 'Pacing Aktif'}
               </span>
             </div>
             <p className="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5">
@@ -144,7 +149,7 @@ export function NeedsWantsSavings({
               <span>Atur</span>
             </button>
             <span className="text-slate-600 dark:text-slate-400 text-xs font-semibold bg-slate-100 dark:bg-slate-800 px-2.5 py-1 rounded-xl border border-slate-200 dark:border-slate-700">
-              Hari {currentDay} / {daysInMonth}
+              {isPastMonth ? 'Bulan penuh' : `Hari ${currentDay} / ${daysInMonth}`}
             </span>
           </div>
         </div>

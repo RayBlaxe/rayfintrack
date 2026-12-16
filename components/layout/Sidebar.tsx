@@ -19,7 +19,7 @@ import {
 import { cn } from '@/lib/utils'
 import { ThemeToggle } from '@/components/shared/ThemeToggle'
 
-const NAV_ITEMS = [
+export const APP_NAV_ITEMS = [
   { href: '/', label: 'Dashboard', icon: LayoutDashboard },
   { href: '/wallets', label: 'Dompet & Aset', icon: Wallet },
   { href: '/transactions', label: 'Transaksi', icon: ArrowLeftRight },
@@ -32,15 +32,22 @@ const NAV_ITEMS = [
   { href: '/settings/categories', label: 'Kategori Kustom', icon: FolderTree },
   { href: '/settings/ai-rules', label: 'Aturan AI Personal', icon: Brain },
   { href: '/profile', label: 'Profil Saya', icon: User },
-]
+] as const
 
+/**
+ * Desktop-only (lg+) sidebar. Hidden on mobile/tablet, where the floating dock
+ * serves as the primary navigation.
+ */
 export function Sidebar() {
   const pathname = usePathname()
 
   return (
-    <aside className="hidden md:flex flex-col w-64 min-h-screen bg-white dark:bg-[#111827] border-r border-slate-200 dark:border-slate-800 fixed left-0 top-0 z-40 transition-colors">
+    <aside
+      aria-label="Navigasi utama"
+      className="hidden lg:flex flex-col fixed left-0 top-0 bottom-0 z-40 w-56 bg-white dark:bg-[#111827] border-r border-slate-200 dark:border-slate-800 transition-colors"
+    >
       {/* Brand */}
-      <div className="flex items-center gap-2.5 px-6 py-5 border-b border-slate-100 dark:border-slate-800/80">
+      <div className="flex items-center gap-2.5 px-5 py-5 border-b border-slate-100 dark:border-slate-800/80">
         <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-600 dark:bg-emerald-500 shadow-sm shadow-emerald-500/20">
           <Wallet className="h-5 w-5 text-white dark:text-slate-950" />
         </div>
@@ -51,13 +58,14 @@ export function Sidebar() {
       </div>
 
       {/* Navigation */}
-      <nav className="flex-1 p-3 space-y-1 overflow-y-auto">
-        {NAV_ITEMS.map(({ href, label, icon: Icon }) => {
-          const active = pathname === href
+      <nav className="flex-1 p-3 space-y-0.5 overflow-y-auto">
+        {APP_NAV_ITEMS.map(({ href, label, icon: Icon }) => {
+          const active = pathname === href || (href !== '/' && pathname.startsWith(`${href}/`))
           return (
             <Link
               key={href}
               href={href}
+              aria-current={active ? 'page' : undefined}
               className={cn(
                 'flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-all',
                 active
@@ -65,7 +73,12 @@ export function Sidebar() {
                   : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800/60 hover:text-slate-900 dark:hover:text-slate-100'
               )}
             >
-              <Icon className={cn('h-4 w-4', active ? 'text-emerald-600 dark:text-emerald-400' : 'text-slate-400 dark:text-slate-500')} />
+              <Icon
+                className={cn(
+                  'h-4 w-4 shrink-0',
+                  active ? 'text-emerald-600 dark:text-emerald-400' : 'text-slate-400 dark:text-slate-500'
+                )}
+              />
               <span>{label}</span>
             </Link>
           )
@@ -78,9 +91,7 @@ export function Sidebar() {
           <span className="text-xs font-medium text-slate-500 dark:text-slate-400">Tampilan</span>
           <ThemeToggle size="sm" showLabel />
         </div>
-        <p className="text-[11px] text-slate-400 dark:text-slate-500 text-center">
-          RayFin Personal Finance v2.0
-        </p>
+        <p className="text-[11px] text-slate-400 dark:text-slate-500 text-center">RayFin Personal Finance</p>
       </div>
     </aside>
   )
