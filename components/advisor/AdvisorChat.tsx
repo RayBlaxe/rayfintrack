@@ -1,8 +1,9 @@
 'use client'
 
 import { useState, useRef, useEffect } from 'react'
+import Link from 'next/link'
 import { motion, AnimatePresence } from 'framer-motion'
-import { Send, Loader2, Bot, User, Trash2, Cloud, CloudCheck } from 'lucide-react'
+import { Send, Loader2, Bot, User, Trash2, Cloud, ArrowLeft } from 'lucide-react'
 import { ChatMessage, TransactionDraft } from '@/types'
 import { TransactionDraftCard } from './TransactionDraftCard'
 import { cn } from '@/lib/utils'
@@ -382,21 +383,34 @@ export function AdvisorChat() {
 
   return (
     <div className="relative flex flex-col flex-1 min-h-0 w-full bg-white dark:bg-[#111827] sm:rounded-3xl sm:border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
-      {/* Chat header */}
-      <div className="px-5 py-3 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between bg-slate-50/50 dark:bg-slate-900/30">
-        <div className="flex items-center gap-2.5">
-          <div className="h-8 w-8 rounded-full bg-emerald-500/10 flex items-center justify-center text-emerald-600 dark:text-emerald-400 font-bold text-xs">
-            <Bot className="h-4 w-4" />
+      {/* Unified chat header (replaces the old page + card double header) */}
+      <div className="px-4 sm:px-5 py-3 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2 flex-shrink-0 bg-slate-50/70 dark:bg-slate-900/30">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <Link
+            href="/"
+            className="p-2 -ml-1 rounded-xl text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800/60 transition-colors lg:hidden"
+            title="Kembali ke Dashboard"
+            aria-label="Kembali ke Dashboard"
+          >
+            <ArrowLeft className="h-5 w-5" />
+          </Link>
+          <div className="h-9 w-9 rounded-2xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 flex items-center justify-center shrink-0">
+            <Bot className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
           </div>
-          <div>
-            <h2 className="text-sm font-bold text-slate-900 dark:text-slate-100 flex items-center gap-1.5">
-              RayFin Advisor
-              <span className="inline-flex items-center gap-1 text-[10px] font-normal px-2 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800/40">
+          <div className="min-w-0">
+            <h1 className="text-sm sm:text-base font-bold text-slate-900 dark:text-slate-50 leading-tight flex items-center gap-1.5">
+              <span className="truncate">RayFin AI Advisor</span>
+              <span className="inline-flex items-center gap-1 text-[10px] font-normal px-2 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800/40 shrink-0">
                 <Cloud className="h-2.5 w-2.5" />
-                <span>Cloud Sync</span>
+                <span className="hidden sm:inline">Cloud Sync</span>
               </span>
-            </h2>
-            <p className="text-[10px] text-slate-400 dark:text-slate-500">Tersinkronisasi per-akun secara otomatis</p>
+            </h1>
+            <div className="flex items-center gap-1.5 mt-0.5">
+              <span className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse flex-shrink-0" />
+              <span className="text-slate-500 dark:text-slate-400 text-[11px] truncate">
+                Online · Data real-time · Tersinkron per-akun
+              </span>
+            </div>
           </div>
         </div>
 

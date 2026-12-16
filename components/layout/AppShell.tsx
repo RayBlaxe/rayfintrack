@@ -13,7 +13,10 @@ function AppShellContent({ children }: Props) {
   const pathname = usePathname()
   const isAuthPage = pathname === '/login' || pathname === '/register'
   const isAdvisorPage = pathname === '/advisor'
-  const showNav = !isAuthPage && !isAdvisorPage
+  // Advisor keeps the desktop sidebar like every other page; only the mobile
+  // floating dock is hidden there so it never overlaps the chat composer.
+  const showNav = !isAuthPage
+  const showFloatingDock = showNav && !isAdvisorPage
 
   return (
     <div className="min-h-dvh w-full bg-slate-50 dark:bg-[#090D16] text-slate-900 dark:text-slate-50 flex transition-colors">
@@ -36,7 +39,7 @@ function AppShellContent({ children }: Props) {
             {children}
           </main>
           {/* Floating dock: mobile & tablet only; the Sidebar replaces it on lg+ */}
-          {showNav && <FloatingDock />}
+          {showFloatingDock && <FloatingDock />}
         </div>
       </div>
 

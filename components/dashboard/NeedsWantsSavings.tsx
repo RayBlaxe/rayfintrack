@@ -2,7 +2,7 @@
 
 import { useState } from 'react'
 import { motion } from 'framer-motion'
-import { Sliders, Sparkles, CheckCircle2, AlertTriangle } from 'lucide-react'
+import { Sparkles, CheckCircle2, AlertTriangle } from 'lucide-react'
 import { formatRupiahCompact, formatRupiah } from '@/lib/formatters'
 import { NeedsWantsSavingsModal } from '@/components/dashboard/NeedsWantsSavingsModal'
 
@@ -107,13 +107,20 @@ export function NeedsWantsSavings({
   } else if (needsPacingStatus === 'ON_TRACK') {
     needsNote = isPastMonth ? 'Aman · dalam batas alokasi bulanan' : `Aman · Hari ke-${currentDay}`
   } else {
-    needsNote = isPastMonth ? 'Mendekati batas alokasi' : 'Mendekati limit harian'
+    needsNote = isPastMonth ? 'Mendekati batas alokasi' : 'Mendekati batas alokasi bulanan'
   }
 
   const wantsIsOver = wantsPct > 30
   const wantsNote = wantsIsOver
     ? `${(wantsPct - 30).toFixed(0)}% di atas target`
     : `Terkendali (${wantsPct.toFixed(0)}% / 30%)`
+
+  const savingsIsSurplus = savingsPct > 100
+  const savingsNote = savingsIsSurplus
+    ? 'Termasuk surplus pemasukan di atas acuan'
+    : savingsPct >= 20
+    ? 'Optimal'
+    : `Tersedia: ${formatRupiahCompact(savingsAmount)}`
 
   const sourceLabel = baselineSource === 'USER_TARGET'
     ? 'Target Custom'
@@ -140,14 +147,6 @@ export function NeedsWantsSavings({
           </div>
 
           <div className="flex items-center gap-2">
-            <button
-              onClick={() => setShowModal(true)}
-              className="flex items-center gap-1 px-2.5 py-1 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 text-xs font-semibold transition-colors border border-slate-200/80 dark:border-slate-700"
-              title="Atur target baseline pemasukan"
-            >
-              <Sliders className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
-              <span>Atur</span>
-            </button>
             <span className="text-slate-600 dark:text-slate-400 text-xs font-semibold bg-slate-100 dark:bg-slate-800 px-2.5 py-1 rounded-xl border border-slate-200 dark:border-slate-700">
               {isPastMonth ? 'Bulan penuh' : `Hari ${currentDay} / ${daysInMonth}`}
             </span>
@@ -185,7 +184,7 @@ export function NeedsWantsSavings({
             target={20}
             color="#3B82F6"
             delay={0.35}
-            statusNote={savingsPct >= 20 ? 'Optimal' : `Tersedia: ${formatRupiahCompact(savingsAmount)}`}
+            statusNote={savingsNote}
             isOver={false}
           />
         </div>

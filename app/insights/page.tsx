@@ -18,6 +18,10 @@ import { MonthPicker } from '@/components/shared/MonthPicker'
 import { useTransactions } from '@/hooks/useTransactions'
 import { useAccounts } from '@/hooks/useAccounts'
 import { useAssets } from '@/hooks/useAssets'
+import { useBudgets } from '@/hooks/useBudgets'
+import { useCategories } from '@/hooks/useCategories'
+import { useUserSettings } from '@/hooks/useUserSettings'
+import { useHistoricalMonthlyExpense } from '@/hooks/useHistoricalMonthlyExpense'
 import {
   formatRupiah,
   formatRupiahCompact,
@@ -29,6 +33,8 @@ import { CATEGORY_EMOJI, CATEGORY_COLORS } from '@/lib/constants'
 import { isDebtAccountName } from '@/lib/bankThemes'
 import { fetchTransactions } from '@/lib/queries'
 import { subscribeToRefresh } from '@/lib/realtimeEvents'
+import { resolveExpenseBucket, type CategoryBucket } from '@/lib/categoryBuckets'
+import { compute503020, resolveCustomBaseline } from '@/lib/financialEngine'
 import { Transaction } from '@/types'
 
 interface CashflowPoint {
@@ -76,30 +82,19 @@ function CashflowTooltip({
   )
 }
 
-// Categorization helper for 50/30/20
-const NEEDS_CATEGORIES = new Set([
-  'Makanan & Minuman',
-  'Transportasi',
-  'Tagihan & Utilitas',
-  'Kesehatan',
-  'Pendidikan',
-  'Rumah Tangga',
-  'Cicilan',
-  'Asuransi',
-  'Operasional',
-  'Komitmen Keluarga',
-])
-
-const SAVINGS_CATEGORIES = new Set([
-  'Investasi',
-  'Tabungan',
-])
-
 export default function InsightsPage() {
   const [date, setDate] = useState(new Date())
   const { transactions, loading: txLoading } = useTransactions({ date, limit: 5000 })
   const { accounts, loading: accLoading } = useAccounts()
   const { assets } = useAssets()
+  const { budgets } = useBudgets(date)
+  const { categories } = useCategories()
+  const { settings: userSettings } = useUserSettings()
+  const {
+    avgMonthlyExpense: historicalAvgExpense,
+    hasHistory: hasExpenseHistory,
+    monthsWithData: historicalMonthsWithData,
+  } = useHistoricalMonthlyExpense(3)
 
   // 6-month cashflow ending this month
   const [cashflowTx, setCashflowTx] = useState<Transaction[]>([])
@@ -166,7 +161,7 @@ export default function InsightsPage() {
   const totalLiquidCash = useMemo(() => {
     return accounts
       .filter((a) => !isDebtAccountName(a.account_name))
-      .reduce((s, a) => s + Math.max(a.current_balance, 0), 0)
+      .reduce((s, a) => s + a.current_balance, 0)
   }, [accounts])
 
   const totalAssetValue = useMemo(() => {
@@ -206,44 +201,90 @@ export default function InsightsPage() {
     return Math.max(...categorySpendingList.map((c) => c.amount), 1)
   }, [categorySpendingList])
 
-  // 3. 50/30/20 Rule Breakdown
-  const ratios = useMemo(() => {
-    let needs = 0
-    let wants = 0
-    let savings = 0
+  // 3. 50/30/20 Rule Breakdown — same math as Dashboard/Profile:
+  // resolveExpenseBucket for category → bucket + compute503020 for the
+  // effective baseline and surplus-aware savings allocation.
+  const expenseOnly = useMemo(
+    () => transactions.filter((t) => t.flow_type === 'EXPENSE'),
+    [transactions]
+  )
+  const bucketMap = useMemo<Map<string, CategoryBucket>>(
+    () => new Map(categories.map((c) => [c.name, c.budget_bucket as CategoryBucket])),
+    [categories]
+  )
+  const needsTotal = useMemo(
+    () =>
+      expenseOnly
+        .filter((t) => resolveExpenseBucket(t.category, bucketMap) === 'needs')
+        .reduce((s, t) => s + t.amount, 0),
+    [expenseOnly, bucketMap]
+  )
+  const wantsTotal = useMemo(
+    () =>
+      expenseOnly
+        .filter((t) => resolveExpenseBucket(t.category, bucketMap) === 'wants')
+        .reduce((s, t) => s + t.amount, 0),
+    [expenseOnly, bucketMap]
+  )
+  const savingsSpentTotal = useMemo(
+    () =>
+      expenseOnly
+        .filter((t) => resolveExpenseBucket(t.category, bucketMap) === 'savings')
+        .reduce((s, t) => s + t.amount, 0),
+    [expenseOnly, bucketMap]
+  )
 
-    for (const item of categorySpendingList) {
-      if (NEEDS_CATEGORIES.has(item.category)) {
-        needs += item.amount
-      } else if (SAVINGS_CATEGORIES.has(item.category)) {
-        savings += item.amount
-      } else {
-        wants += item.amount
-      }
-    }
+  const totalBudgetThisMonth = useMemo(
+    () => budgets.reduce((sum, b) => sum + b.limit_amount, 0),
+    [budgets]
+  )
 
-    // Baseline: total income or total expense if income is 0
-    const base = totalIncome > 0 ? totalIncome : totalExpense || 1
-    return {
-      needsAmount: needs,
-      wantsAmount: wants,
-      savingsAmount: savings,
-      needsPct: Math.round((needs / base) * 100),
-      wantsPct: Math.round((wants / base) * 100),
-      savingsPct: Math.round((savings / base) * 100),
-    }
-  }, [categorySpendingList, totalIncome, totalExpense])
+  const daysInMonth = new Date(date.getFullYear(), date.getMonth() + 1, 0).getDate()
+  const isCurrentMonth = useMemo(() => {
+    const now = new Date()
+    return date.getFullYear() === now.getFullYear() && date.getMonth() === now.getMonth()
+  }, [date])
+  const customBaseline = resolveCustomBaseline(userSettings.custom_baseline)
 
-  // 4. Emergency Runway — average of COMPLETE past months (excludes the
-  // current, still-partial month). No history → say so instead of guessing.
+  const budget503020 = useMemo(() => {
+    return compute503020(
+      needsTotal,
+      wantsTotal,
+      totalBudgetThisMonth,
+      totalIncome,
+      isCurrentMonth ? date.getDate() : daysInMonth,
+      daysInMonth,
+      customBaseline,
+      savingsSpentTotal
+    )
+  }, [
+    needsTotal,
+    wantsTotal,
+    savingsSpentTotal,
+    totalBudgetThisMonth,
+    totalIncome,
+    isCurrentMonth,
+    date,
+    daysInMonth,
+    customBaseline,
+  ])
+
+  const ratios = {
+    needsAmount: budget503020.needsAmount,
+    wantsAmount: budget503020.wantsAmount,
+    savingsAmount: budget503020.savingsAmount,
+    needsPct: Math.round(budget503020.needsPctOfBaseline),
+    wantsPct: Math.round(budget503020.wantsPctOfBaseline),
+    savingsPct: Math.round(budget503020.savingsPctOfBaseline),
+  }
+
+  // 4. Emergency Runway — same source as Dompet & Profil: average of the last
+  // 3 complete months (useHistoricalMonthlyExpense), never the partial month.
   const runway = useMemo(() => {
-    const pastMonths = cashflowData.slice(0, -1)
-    const withData = pastMonths.filter((m) => m.pengeluaran > 0)
-    const avgMonthlyExpense =
-      withData.length > 0 ? withData.reduce((s, m) => s + m.pengeluaran, 0) / withData.length : 0
+    const avgMonthlyExpense = hasExpenseHistory ? historicalAvgExpense : 0
     const months = avgMonthlyExpense > 0 ? totalLiquidCash / avgMonthlyExpense : null
-    return { months, avgMonthlyExpense, monthsWithData: withData.length }
-  }, [cashflowData, totalLiquidCash])
+    return { months, avgMonthlyExpense, monthsWithData: historicalMonthsWithData }
+  }, [hasExpenseHistory, historicalAvgExpense, historicalMonthsWithData, totalLiquidCash])
 
   const runwayMonths = runway.months === null ? null : runway.months.toFixed(1)
   const runwayStatus =
@@ -318,7 +359,7 @@ export default function InsightsPage() {
                 )}
               </div>
               <p className="text-xs font-mono font-semibold text-rose-600 dark:text-rose-400 mt-1">
-                {topCategory ? `${formatRupiah(topCategory.amount)} (${Math.round((topCategory.amount / (totalExpense || 1)) * 100)}% dari total)` : 'Rp 0'}
+                {topCategory ? `${formatRupiah(topCategory.amount)} (${Math.round((topCategory.amount / (totalExpense || 1)) * 100)}% dari total)` : 'Belum ada pengeluaran'}
               </p>
             </div>
             <div className="h-12 w-12 rounded-2xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 flex items-center justify-center">
@@ -464,7 +505,7 @@ export default function InsightsPage() {
               Evaluasi Alokasi 50 / 30 / 20
             </h2>
             <span className="text-xs text-slate-500 dark:text-slate-400">
-              Arus Masuk: {formatRupiah(totalIncome || totalExpense)}
+              Acuan: {formatRupiah(budget503020.effectiveBaseline)}
             </span>
           </div>
 

@@ -1,11 +1,15 @@
 export function formatRupiah(amount: number): string {
   const abs = Math.abs(amount)
+  // Intl id-ID emits a non-breaking space before the amount; normalize it to a
+  // plain space so DOM copy, tests and screenshots stay consistent ("Rp 22.283").
   const formatted = new Intl.NumberFormat('id-ID', {
     style: 'currency',
     currency: 'IDR',
     minimumFractionDigits: 0,
     maximumFractionDigits: 0,
-  }).format(abs)
+  })
+    .format(abs)
+    .replace(/\u00a0/g, ' ')
   return amount < 0 ? `-${formatted}` : formatted
 }
 

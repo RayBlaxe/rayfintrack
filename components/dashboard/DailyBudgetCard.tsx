@@ -117,6 +117,12 @@ export function DailyBudgetCard({
               )}
             />
           </div>
+
+          {hasMonthlyBudget && foodLimit > 0 && foodLimit > safeToSpendDaily && (
+            <p className="text-[10px] text-amber-600 dark:text-amber-400 font-medium">
+              Target makan lebih besar dari Safe to Spend hari ini ({formatRupiahCompact(safeToSpendDaily)}).
+            </p>
+          )}
         </div>
 
         {/* General Expense Section */}

@@ -66,8 +66,8 @@ export function DashboardHeader({
         </motion.div>
 
         <div className="flex items-center gap-2">
-          {/* Dark/light toggle */}
-          <ThemeToggle size="md" />
+          {/* Dark/light toggle — mobile/tablet only; desktop uses the Sidebar switch */}
+          <ThemeToggle size="md" className="lg:hidden" />
 
           {/* Notification bell */}
           <motion.button
