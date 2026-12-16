@@ -1,6 +1,6 @@
 import { TrendingUp, TrendingDown } from 'lucide-react'
 import { Account } from '@/types'
-import { CREDIT_CARD_ACCOUNTS } from '@/lib/constants'
+import { isDebtAccountName } from '@/lib/bankThemes'
 import { formatRupiah } from '@/lib/formatters'
 
 interface Props {
@@ -10,11 +10,11 @@ interface Props {
 
 export function NetWorthCard({ accounts, loading }: Props) {
   const liquidAssets = accounts
-    .filter((a) => !CREDIT_CARD_ACCOUNTS.includes(a.account_name))
+    .filter((a) => !isDebtAccountName(a.account_name))
     .reduce((sum, a) => sum + a.current_balance, 0)
 
   const ccDebt = accounts
-    .filter((a) => CREDIT_CARD_ACCOUNTS.includes(a.account_name))
+    .filter((a) => isDebtAccountName(a.account_name))
     .reduce((sum, a) => sum + Math.abs(Math.min(a.current_balance, 0)), 0)
 
   const netWorth = liquidAssets - ccDebt

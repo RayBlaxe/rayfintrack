@@ -15,11 +15,14 @@ type LogoResolution =
   | { kind: 'icon'; variant: 'cash' | 'investment' | 'card' }
   | { kind: 'monogram' }
 
-const SIZE_MAP: Record<NonNullable<BankLogoProps['size']>, { box: string; icon: string; text: string }> = {
-  sm: { box: 'w-9 h-9 rounded-xl', icon: 'w-4 h-4', text: 'text-[11px]' },
-  md: { box: 'w-11 h-11 rounded-[14px]', icon: 'w-5 h-5', text: 'text-xs' },
-  lg: { box: 'w-12 h-12 rounded-2xl', icon: 'w-5 h-5', text: 'text-sm' },
-  xl: { box: 'w-14 h-14 rounded-[18px]', icon: 'w-6 h-6', text: 'text-base' },
+const SIZE_MAP: Record<
+  NonNullable<BankLogoProps['size']>,
+  { imageBox: string; box: string; icon: string; text: string }
+> = {
+  sm: { imageBox: 'h-8 w-[54px] rounded-[9px] p-1', box: 'w-9 h-9 rounded-xl', icon: 'w-4 h-4', text: 'text-[11px]' },
+  md: { imageBox: 'h-9 w-16 rounded-[10px] p-1.5', box: 'w-11 h-11 rounded-[14px]', icon: 'w-5 h-5', text: 'text-xs' },
+  lg: { imageBox: 'h-10 w-20 rounded-xl p-1.5', box: 'w-12 h-12 rounded-2xl', icon: 'w-5 h-5', text: 'text-sm' },
+  xl: { imageBox: 'h-12 w-24 rounded-2xl p-2', box: 'w-14 h-14 rounded-[18px]', icon: 'w-6 h-6', text: 'text-base' },
 }
 
 const IMAGE_TILE_BASE =
@@ -46,6 +49,7 @@ function resolveLogo(name: string): LogoResolution {
   if (norm.includes('CIMB') || norm.includes('OCTO')) return { kind: 'image', src: '/logos/cimb.svg' }
   if (norm.includes('BSI') || norm.includes('SYARIAH INDONESIA')) return { kind: 'image', src: '/logos/bsi.svg' }
   if (norm.includes('GOPAY') || norm.includes('GO-PAY')) return { kind: 'image', src: '/logos/gopay.svg' }
+  if (norm.includes('PAYLATER') || norm.includes('SPAYLATER')) return { kind: 'icon', variant: 'card' }
   if (norm.includes('SHOPEEPAY') || norm.includes('SHOPEE')) return { kind: 'image', src: '/logos/shopee.svg' }
   if (norm.includes('DANA')) return { kind: 'image', src: '/logos/dana.svg' }
   if (norm.includes('OVO')) return { kind: 'image', src: '/logos/ovo.svg' }
@@ -110,8 +114,8 @@ export function BankLogo({ name, className = '', size = 'md' }: BankLogoProps) {
     return (
       <div
         className={cn(
-          'relative inline-flex shrink-0 items-center justify-center overflow-hidden p-[9%] select-none',
-          sizeToken.box,
+          'relative inline-flex shrink-0 items-center justify-center overflow-hidden select-none',
+          sizeToken.imageBox,
           IMAGE_TILE_BASE,
           className
         )}

@@ -1,6 +1,6 @@
 import { Type, type FunctionDeclaration } from '@google/genai'
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { CREDIT_CARD_ACCOUNTS } from '@/lib/constants'
+import { isDebtAccountName } from '@/lib/bankThemes'
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/
 const MONTH_RE = /^\d{4}-(0[1-9]|1[0-2])$/
@@ -498,7 +498,7 @@ async function runGetGoalsAndAssets(
   let ccDebtTotal = 0
   const accounts = (accountsRes.data ?? []).map((acc) => {
     const balance = Number(acc.current_balance) || 0
-    const isCreditCard = CREDIT_CARD_ACCOUNTS.includes(acc.account_name)
+    const isCreditCard = isDebtAccountName(acc.account_name)
     if (isCreditCard) {
       ccDebtTotal += Math.abs(Math.min(balance, 0))
     } else {

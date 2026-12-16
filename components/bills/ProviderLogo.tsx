@@ -100,7 +100,7 @@ export function ProviderLogo({
     return (
       <div
         className={cn(
-          'relative inline-flex shrink-0 items-center justify-center overflow-hidden p-[9%] select-none',
+          'relative inline-flex shrink-0 items-center justify-center overflow-hidden p-1.5 select-none',
           sizeToken.box,
           IMAGE_TILE_BASE,
           className

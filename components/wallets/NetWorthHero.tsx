@@ -2,7 +2,7 @@
 
 import { motion, useReducedMotion } from 'framer-motion'
 import { Account, Asset } from '@/types'
-import { CREDIT_CARD_ACCOUNTS } from '@/lib/constants'
+import { isDebtAccountName } from '@/lib/bankThemes'
 import { formatRupiah, formatRupiahCompact } from '@/lib/formatters'
 import { cn } from '@/lib/utils'
 import { Clock } from 'lucide-react'
@@ -10,7 +10,8 @@ import { Clock } from 'lucide-react'
 interface Props {
   accounts: Account[]
   assets: Asset[]
-  avgMonthlyExpense: number
+  /** Average monthly expense from complete past months; null when there is no history yet. */
+  avgMonthlyExpense: number | null
 }
 
 const NOISE_TEXTURE_DATA_URI =
@@ -27,17 +28,23 @@ export function NetWorthHero({ accounts, assets, avgMonthlyExpense }: Props) {
   const prefersReducedMotion = useReducedMotion()
 
   const liquidAssets = accounts
-    .filter(a => !CREDIT_CARD_ACCOUNTS.includes(a.account_name))
+    .filter(a => !isDebtAccountName(a.account_name))
     .reduce((s, a) => s + a.current_balance, 0)
 
   const ccDebt = accounts
-    .filter(a => CREDIT_CARD_ACCOUNTS.includes(a.account_name))
+    .filter(a => isDebtAccountName(a.account_name))
     .reduce((s, a) => s + Math.abs(Math.min(a.current_balance, 0)), 0)
 
   const assetValue = assets.reduce((s, a) => s + a.value, 0)
   const netWorth = liquidAssets + assetValue - ccDebt
-  const runway = avgMonthlyExpense > 0 ? liquidAssets / avgMonthlyExpense : 0
-  const { label, color } = getRunwayLevel(runway)
+  // Never divide by a partial month or a placeholder "1" — without at least one
+  // complete month of expense history we show an honest "need data" state.
+  const hasRunwayData = avgMonthlyExpense !== null && avgMonthlyExpense > 0
+  const runway = hasRunwayData ? liquidAssets / (avgMonthlyExpense as number) : null
+  const { label, color } =
+    runway === null
+      ? { label: 'BUTUH DATA HISTORIS', color: '#CBD5E1' }
+      : getRunwayLevel(runway)
 
   return (
     <div className="mx-5 rounded-3xl p-5 sm:p-6 hero-gradient relative overflow-hidden border border-white/15 shadow-[0_18px_40px_-14px_rgba(11,59,72,0.55),inset_0_1px_0_rgba(255,255,255,0.22)] transition-all">
@@ -84,12 +91,19 @@ export function NetWorthHero({ accounts, assets, avgMonthlyExpense }: Props) {
 
         {/* Runway capsule */}
         <div className="mb-5 flex flex-wrap items-center gap-2">
-          <div className="inline-flex flex-wrap items-center gap-2 rounded-full bg-black/25 px-3 py-1.5 border border-white/10 shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]">
+          <div
+            className="inline-flex flex-wrap items-center gap-2 rounded-full bg-black/25 px-3 py-1.5 border border-white/10 shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]"
+            title={
+              runway === null
+                ? 'Butuh minimal 1 bulan penuh data pengeluaran untuk menghitung ketahanan dana'
+                : `Kas likuid dibagi rata-rata pengeluaran bulanan`
+            }
+          >
             <Clock className="h-3.5 w-3.5 text-white/60 shrink-0" aria-hidden="true" />
             <span className="text-white/80 text-xs font-medium">
               Ketahanan Dana:{' '}
               <span className="font-bold font-mono tabular-nums text-white">
-                {runway.toFixed(1)} Bulan
+                {runway === null ? 'Butuh data historis' : `${runway.toFixed(1)} Bulan`}
               </span>
             </span>
             <span

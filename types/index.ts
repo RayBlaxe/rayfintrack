@@ -3,7 +3,7 @@ export type FlowType = 'EXPENSE' | 'INCOME' | 'TRANSFER_INTERNAL'
 
 export type AccountName =
   | 'BCA' | 'CIMB_NIAGA' | 'CIMB_OCTO_PAY' | 'SEABANK'
-  | 'SHOPEEPAY' | 'GOPAY' | 'DANA' | 'CASH'
+  | 'SHOPEEPAY' | 'SPAYLATER' | 'GOPAY' | 'DANA' | 'CASH'
   | 'MEGA_SYARIAH' | 'HONEST_CARD' | 'STOCKBIT'
   | 'E-WALLET' | 'OTHER'
 

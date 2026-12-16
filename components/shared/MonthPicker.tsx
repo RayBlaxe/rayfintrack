@@ -11,16 +11,13 @@ interface Props {
 }
 
 export function MonthPicker({ date, onChange, className }: Props) {
-  const prev = () => {
-    const d = new Date(date)
-    d.setMonth(d.getMonth() - 1)
-    onChange(d)
+  // Always jump from day 1 so a month with 29–31 days never skips a month
+  // (e.g. Jan 31 + 1 month → Feb 28/31 overflow).
+  const shiftMonth = (delta: number) => {
+    onChange(new Date(date.getFullYear(), date.getMonth() + delta, 1))
   }
-  const next = () => {
-    const d = new Date(date)
-    d.setMonth(d.getMonth() + 1)
-    onChange(d)
-  }
+  const prev = () => shiftMonth(-1)
+  const next = () => shiftMonth(1)
   const isCurrentMonth =
     date.getMonth() === new Date().getMonth() &&
     date.getFullYear() === new Date().getFullYear()

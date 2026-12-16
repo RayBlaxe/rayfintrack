@@ -10,10 +10,12 @@ import { useTransactions } from '@/hooks/useTransactions'
 import { useBudgets } from '@/hooks/useBudgets'
 import { useAssets } from '@/hooks/useAssets'
 import { useDashboardMetrics } from '@/hooks/useDashboardMetrics'
+import { useCategories } from '@/hooks/useCategories'
+import { useHistoricalMonthlyExpense } from '@/hooks/useHistoricalMonthlyExpense'
 import { RealtimeProvider } from '@/components/dashboard/RealtimeProvider'
 import { computeFinancialHealthScore, compute503020 } from '@/lib/financialEngine'
 import { getPersonalLiabilities } from '@/lib/liabilities'
-import { NEEDS_CATEGORIES, WANTS_CATEGORIES } from '@/lib/constants'
+import { resolveExpenseBucket, type CategoryBucket } from '@/lib/categoryBuckets'
 import { formatRupiahCompact } from '@/lib/formatters'
 import {
   LogOut,
@@ -37,8 +39,11 @@ export default function ProfilePage() {
   const { accounts } = useAccounts()
   const { assets } = useAssets()
   const date = useMemo(() => new Date(), [])
-  const { transactions } = useTransactions({ date, limit: 200 })
+  const { transactions } = useTransactions({ date, limit: 5000 })
   const { budgets } = useBudgets(date)
+  const { categories } = useCategories()
+  const { avgMonthlyExpense: historicalAvgExpense, hasHistory: hasExpenseHistory } =
+    useHistoricalMonthlyExpense(3)
   const metrics = useDashboardMetrics(accounts, budgets as any, transactions, date, assets)
 
   // Password state
@@ -58,14 +63,19 @@ export default function ProfilePage() {
 
   const supabase = getSupabaseClient()
 
-  const displayName = user?.username || process.env.NEXT_PUBLIC_USER_NAME || 'Ray'
+  const displayName = user?.username || process.env.NEXT_PUBLIC_USER_NAME || 'Pengguna'
   const initials = displayName.slice(0, 2).toUpperCase()
   const email = user?.email || `${displayName.toLowerCase()}@rayfin.local`
 
   // 1. Calculate 50/30/20 Breakdown identical to Dashboard
   const expenseOnly = useMemo(() => transactions.filter(t => t.flow_type === 'EXPENSE'), [transactions])
-  const needsTotal  = useMemo(() => expenseOnly.filter(t => NEEDS_CATEGORIES.includes(t.category)).reduce((s, t) => s + t.amount, 0), [expenseOnly])
-  const wantsTotal  = useMemo(() => expenseOnly.filter(t => WANTS_CATEGORIES.includes(t.category)).reduce((s, t) => s + t.amount, 0), [expenseOnly])
+  const bucketMap = useMemo<Map<string, CategoryBucket>>(
+    () => new Map(categories.map((c) => [c.name, c.budget_bucket as CategoryBucket])),
+    [categories]
+  )
+  const needsTotal  = useMemo(() => expenseOnly.filter(t => resolveExpenseBucket(t.category, bucketMap) === 'needs').reduce((s, t) => s + t.amount, 0), [expenseOnly, bucketMap])
+  const wantsTotal  = useMemo(() => expenseOnly.filter(t => resolveExpenseBucket(t.category, bucketMap) === 'wants').reduce((s, t) => s + t.amount, 0), [expenseOnly, bucketMap])
+  const savingsSpentTotal = useMemo(() => expenseOnly.filter(t => resolveExpenseBucket(t.category, bucketMap) === 'savings').reduce((s, t) => s + t.amount, 0), [expenseOnly, bucketMap])
   const daysInMonth = new Date(date.getFullYear(), date.getMonth() + 1, 0).getDate()
 
   const budget503020 = useMemo(() => {
@@ -75,9 +85,11 @@ export default function ProfilePage() {
       metrics.totalBudgetThisMonth,
       metrics.totalIncomeThisMonth,
       date.getDate(),
-      daysInMonth
+      daysInMonth,
+      undefined,
+      savingsSpentTotal
     )
-  }, [needsTotal, wantsTotal, metrics.totalBudgetThisMonth, metrics.totalIncomeThisMonth, date, daysInMonth])
+  }, [needsTotal, wantsTotal, savingsSpentTotal, metrics.totalBudgetThisMonth, metrics.totalIncomeThisMonth, date, daysInMonth])
 
   const personalDebts = useMemo(() => {
     if (typeof window === 'undefined') return 0
@@ -100,7 +112,8 @@ export default function ProfilePage() {
       metrics.ccDebt,
       personalDebts,
       totalAssetValue,
-      transactions.length === 0 && metrics.totalIncomeThisMonth === 0 && metrics.totalBudgetThisMonth === 0
+      transactions.length === 0 && metrics.totalIncomeThisMonth === 0 && metrics.totalBudgetThisMonth === 0,
+      hasExpenseHistory ? historicalAvgExpense : null
     )
   }, [
     needsTotal,
@@ -114,6 +127,8 @@ export default function ProfilePage() {
     transactions.length,
     metrics.totalIncomeThisMonth,
     metrics.totalBudgetThisMonth,
+    hasExpenseHistory,
+    historicalAvgExpense,
   ])
 
   const score = healthResult.score
@@ -122,7 +137,8 @@ export default function ProfilePage() {
   const scoreBg = healthResult.bg
 
   const totalTxn = transactions.length
-  const runway = metrics.totalExpenseThisMonth > 0 ? metrics.liquidAssets / metrics.totalExpenseThisMonth : 0
+  // Runway only from complete past months — never the partial current month.
+  const runway = hasExpenseHistory ? metrics.liquidAssets / historicalAvgExpense : null
 
   const handleUpdatePassword = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -299,7 +315,13 @@ export default function ProfilePage() {
           </div>
           <div className="bg-white dark:bg-[#111827] rounded-2xl p-4 border border-slate-200 dark:border-slate-800 shadow-sm">
             <p className="text-slate-500 dark:text-slate-400 text-xs font-medium">Runway Likuid</p>
-            <p className="text-slate-900 dark:text-slate-50 font-black text-xl mt-0.5">{runway.toFixed(1)} bln</p>
+            <p className="text-slate-900 dark:text-slate-50 font-black text-xl mt-0.5">
+              {runway === null ? (
+                <span className="text-sm font-bold text-slate-500 dark:text-slate-400">Butuh data historis</span>
+              ) : (
+                `${runway.toFixed(1)} bln`
+              )}
+            </p>
           </div>
         </div>
 

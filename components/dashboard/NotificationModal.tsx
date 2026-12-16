@@ -6,7 +6,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/u
 import { Bell, Volume2 } from 'lucide-react'
 import { formatRupiah } from '@/lib/formatters'
 import { BudgetWithSpending, Account, Goal } from '@/types'
-import { CREDIT_CARD_ACCOUNTS } from '@/lib/constants'
+import { isDebtAccountName } from '@/lib/bankThemes'
 
 export interface FinancialNotification {
   id: string
@@ -131,7 +131,7 @@ export function NotificationModal({
 
     // 4. CC Debt
     const ccTotal = accounts
-      .filter((a) => CREDIT_CARD_ACCOUNTS.includes(a.account_name))
+      .filter((a) => isDebtAccountName(a.account_name))
       .reduce((sum, a) => sum + Math.abs(Math.min(a.current_balance, 0)), 0)
 
     if (ccTotal > 0) {

@@ -3,7 +3,6 @@
 import { useState } from 'react'
 import { motion } from 'framer-motion'
 import { ArrowRight, User, Lock, ShieldCheck, Loader2 } from 'lucide-react'
-import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { getSupabaseClient } from '@/lib/supabase/client'
 
@@ -22,36 +21,26 @@ export default function LoginPage() {
       setError('Masukkan username terlebih dahulu')
       return
     }
+    if (!password) {
+      setError('Masukkan password terlebih dahulu')
+      return
+    }
 
     setIsLoading(true)
     setError('')
 
     const formattedUsername = username.trim().toLowerCase()
     const email = `${formattedUsername}@rayfin.local`
-    
-    // If password provided, use it; otherwise fallback to legacy default password
-    const enteredPassword = password || `RayFin!${formattedUsername}2026`
 
     try {
-      let { error: signInError } = await supabase.auth.signInWithPassword({
+      const { error: signInError } = await supabase.auth.signInWithPassword({
         email,
-        password: enteredPassword,
+        password,
       })
-
-      // If failed and password was entered, also try legacy default in case user hasn't migrated yet
-      if (signInError && password && enteredPassword !== `RayFin!${formattedUsername}2026`) {
-        const legacyAttempt = await supabase.auth.signInWithPassword({
-          email,
-          password: `RayFin!${formattedUsername}2026`,
-        })
-        if (!legacyAttempt.error) {
-          signInError = null
-        }
-      }
 
       if (signInError) {
         if (signInError.message.includes('Invalid login credentials')) {
-          setError('Username atau password salah. Jika belum punya akun, silakan daftar.')
+          setError('Username atau password salah.')
         } else {
           setError(signInError.message || 'Gagal login')
         }
@@ -132,10 +121,11 @@ export default function LoginPage() {
                     if (error) setError('')
                   }}
                   placeholder="Masukkan password"
+                  autoComplete="current-password"
+                  required
                   className="w-full h-12 pl-10 pr-4 bg-slate-50 dark:bg-slate-900/80 border border-slate-300 dark:border-slate-700 rounded-2xl text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:border-emerald-600 dark:focus:border-emerald-400 focus:ring-2 focus:ring-emerald-600/20 transition-all font-medium"
                 />
               </div>
-              <p className="text-[10px] text-slate-400">Akun lama default: RayFin!&#123;username&#125;2026</p>
             </div>
 
             {error && <p className="text-[11px] font-semibold text-red-600 dark:text-red-400">{error}</p>}
@@ -157,12 +147,6 @@ export default function LoginPage() {
           </form>
 
           <div className="pt-2 border-t border-slate-100 dark:border-slate-800 flex flex-col items-center gap-2 text-xs">
-            <p className="text-slate-500 dark:text-slate-400">
-              Belum punya akun?{' '}
-              <Link href="/register" className="font-semibold text-emerald-600 dark:text-emerald-400 hover:underline">
-                Daftar Akun Baru
-              </Link>
-            </p>
             <div className="flex items-center gap-1.5 text-[11px] text-slate-400">
               <ShieldCheck className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
               <span>Multi-tenant Data Isolation (RLS) Aktif</span>

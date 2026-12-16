@@ -2,7 +2,7 @@
 
 import { useMemo } from 'react'
 import { Account, Asset, BudgetWithSpending, Transaction, DashboardMetrics } from '@/types'
-import { CREDIT_CARD_ACCOUNTS } from '@/lib/constants'
+import { isDebtAccountName } from '@/lib/bankThemes'
 import { getDaysRemainingInMonth } from '@/lib/formatters'
 
 /**
@@ -23,12 +23,12 @@ export function useDashboardMetrics(
     // Net Worth calculation consistent with NetWorthHero:
     // 1. Liquid Assets: all non-credit-card accounts
     const liquidAssets = accounts
-      .filter((a) => !CREDIT_CARD_ACCOUNTS.includes(a.account_name))
+      .filter((a) => !isDebtAccountName(a.account_name))
       .reduce((sum, a) => sum + a.current_balance, 0)
 
-    // 2. CC Debt: absolute negative balance of credit card accounts
+    // 2. CC Debt: absolute negative balance of credit card / paylater accounts
     const ccDebt = accounts
-      .filter((a) => CREDIT_CARD_ACCOUNTS.includes(a.account_name))
+      .filter((a) => isDebtAccountName(a.account_name))
       .reduce((sum, a) => sum + Math.abs(Math.min(a.current_balance, 0)), 0)
 
     // 3. Asset Value: only unlinked assets (account_id IS NULL) to prevent double-counting
@@ -56,7 +56,7 @@ export function useDashboardMetrics(
     const safeToSpendDaily =
       totalBudgetThisMonth > 0
         ? Math.max(budgetRemaining - reservedBills, 0) / Math.max(daysRemainingInMonth, 1)
-        : null
+        : (liquidAssets > 0 ? liquidAssets / Math.max(daysRemainingInMonth, 1) : 0)
 
     return {
       netWorth,

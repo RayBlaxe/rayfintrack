@@ -27,6 +27,7 @@ const PRESET_OPTIONS = [
   { key: 'BSI', label: 'BSI Syariah', category: 'BANK' },
   { key: 'GOPAY', label: 'GoPay', category: 'E_WALLET' },
   { key: 'SHOPEEPAY', label: 'ShopeePay', category: 'E_WALLET' },
+  { key: 'SPAYLATER', label: 'SPayLater (Shopee)', category: 'PAYLATER' },
   { key: 'DANA', label: 'DANA', category: 'E_WALLET' },
   { key: 'OVO', label: 'OVO', category: 'E_WALLET' },
   { key: 'CASH', label: 'Tunai (Cash)', category: 'CASH' },
@@ -137,7 +138,7 @@ export function AddAccountModal({
                 <BankLogo name={effectiveName || 'BCA'} size="md" />
                 <div>
                   <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${theme.badgeBg} ${theme.badgeText}`}>
-                    {theme.type === 'CREDIT_CARD' ? 'KARTU KREDIT' : theme.type === 'E_WALLET' ? 'E-WALLET' : theme.type === 'CASH' ? 'KAS TUNAI' : 'REKENING BANK'}
+                    {theme.type === 'CREDIT_CARD' ? 'KARTU KREDIT' : theme.type === 'PAYLATER' ? 'PAY LATER' : theme.type === 'E_WALLET' ? 'E-WALLET' : theme.type === 'CASH' ? 'KAS TUNAI' : 'REKENING BANK'}
                   </span>
                   <p className="text-sm font-bold text-slate-900 dark:text-slate-100 mt-1">
                     {theme.label || effectiveName}

@@ -9,6 +9,18 @@ export function formatRupiah(amount: number): string {
   return amount < 0 ? `-${formatted}` : formatted
 }
 
+/** Display digits with Indonesian thousands separators ("50000" → "50.000"). */
+export function formatAmountInput(digits: string): string {
+  const clean = digits.replace(/\D/g, '')
+  if (!clean) return ''
+  return new Intl.NumberFormat('id-ID').format(Number(clean))
+}
+
+/** Extract raw digits from a formatted amount input ("50.000" → "50000"). */
+export function extractDigits(raw: string): string {
+  return raw.replace(/\D/g, '')
+}
+
 export function formatRupiahCompact(amount: number): string {
   const abs = Math.abs(amount)
   let s: string

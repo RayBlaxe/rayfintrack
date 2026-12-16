@@ -7,7 +7,7 @@ export interface BankTheme {
   name: string
   label: string
   shortLabel?: string
-  type: 'BANK' | 'E_WALLET' | 'CASH' | 'CREDIT_CARD' | 'INVESTMENT'
+  type: 'BANK' | 'E_WALLET' | 'CASH' | 'CREDIT_CARD' | 'PAYLATER' | 'INVESTMENT'
   primaryColor: string
   // Subtle atmospheric card background styling (used by modals & shared surfaces)
   bgClass: string
@@ -149,6 +149,18 @@ export const BANK_PRESETS: Record<string, BankTheme> = {
     badgeBg: 'bg-orange-500/10 dark:bg-orange-400/10',
     badgeText: 'text-orange-700 dark:text-orange-300',
     accentGlow: 'rgba(238, 77, 45, 0.12)',
+  },
+  SPAYLATER: {
+    name: 'SPAYLATER',
+    label: 'SPayLater (Shopee)',
+    shortLabel: 'SPayLater',
+    type: 'PAYLATER',
+    primaryColor: '#F53D2D',
+    bgClass: 'bg-white dark:bg-[#111827]',
+    borderClass: 'border-slate-200/90 dark:border-slate-800 hover:border-orange-300/80 dark:hover:border-orange-800/70',
+    badgeBg: 'bg-orange-500/10 dark:bg-orange-400/10',
+    badgeText: 'text-orange-700 dark:text-orange-300',
+    accentGlow: 'rgba(245, 61, 45, 0.14)',
   },
   DANA: {
     name: 'DANA',
@@ -337,10 +349,29 @@ export function hexToRgba(hex: string, alpha: number): string {
   return `rgba(${r}, ${g}, ${b}, ${alpha})`
 }
 
+export function isDebtAccountType(type: BankTheme['type']): boolean {
+  return type === 'CREDIT_CARD' || type === 'PAYLATER'
+}
+
+/**
+ * Single source of truth for "is this account a debt/credit account?".
+ * Explicit debt keywords win over bank-brand keywords (e.g. "Kartu Kredit BCA"
+ * must NOT be classified as a plain BCA bank account), otherwise fall back to
+ * the theme type resolved by getBankTheme().
+ */
+export function isDebtAccountName(accountName: string): boolean {
+  const norm = (accountName || '').toUpperCase().trim()
+  if (!norm) return false
+  if (/(CARD|KREDIT|CREDIT|PAYLATER|CICILAN|VISA|MASTER)/.test(norm)) return true
+  return isDebtAccountType(getBankTheme(accountName).type)
+}
+
 export function getAccountTypeLabel(type: BankTheme['type']): string {
   switch (type) {
     case 'CREDIT_CARD':
       return 'Kartu Kredit'
+    case 'PAYLATER':
+      return 'PayLater'
     case 'E_WALLET':
       return 'E-Wallet'
     case 'CASH':

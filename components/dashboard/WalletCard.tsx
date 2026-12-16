@@ -10,6 +10,7 @@ import {
   ACCOUNT_DEBT_BADGE_CLASS,
   getAccountTypeLabel,
   getBankTheme,
+  isDebtAccountType,
   getBrandEdgeBackground,
   getBrandWashBackground,
 } from '@/lib/bankThemes'
@@ -21,7 +22,7 @@ interface Props {
 
 export function WalletCard({ account }: Props) {
   const theme = getBankTheme(account.account_name)
-  const isCC = theme.type === 'CREDIT_CARD'
+  const isCC = isDebtAccountType(theme.type)
   const isNegative = account.current_balance < 0
   const displayName = theme.shortLabel || theme.label || account.account_name
   const typeLabel = getAccountTypeLabel(theme.type)

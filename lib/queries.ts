@@ -14,6 +14,7 @@ import {
   RecurringBill,
 } from '@/types'
 import { getStartOfMonth, getEndOfMonth } from '@/lib/formatters'
+import { billDefaultTransactionCategory } from '@/lib/constants'
 import { addMonths, addQuarters, addWeeks, addYears, format, parseISO } from 'date-fns'
 
 export async function fetchAccounts(): Promise<Account[]> {
@@ -80,18 +81,76 @@ export async function fetchTransactions(
   options?: { category?: string; flowType?: string; limit?: number; offset?: number }
 ): Promise<Transaction[]> {
   const sb = getSupabaseClient()
-  let query = sb
-    .from('transactions').select('*')
-    .gte('transaction_date', startDate)
-    .lte('transaction_date', endDate)
-    .order('transaction_date', { ascending: false })
-    .order('created_at', { ascending: false })
-  if (options?.category)  query = query.eq('category', options.category)
-  if (options?.flowType)  query = query.eq('flow_type', options.flowType)
-  if (options?.limit)     query = query.limit(options.limit)
-  const { data, error } = await query
-  if (error) throw error
-  return data ?? []
+  // PostgREST caps a single response at 1000 rows. Anything above that is
+  // paged here so monthly totals are never silently truncated.
+  const PAGE_SIZE = 1000
+  const target = Math.max(options?.limit ?? 10000, 1)
+
+  const buildQuery = () => {
+    let q = sb
+      .from('transactions').select('*')
+      .gte('transaction_date', startDate)
+      .lte('transaction_date', endDate)
+      .order('transaction_date', { ascending: false })
+      .order('created_at', { ascending: false })
+      .order('id', { ascending: false })
+    if (options?.category)  q = q.eq('category', options.category)
+    if (options?.flowType)  q = q.eq('flow_type', options.flowType)
+    return q
+  }
+
+  if (target <= PAGE_SIZE) {
+    const offset = options?.offset ?? 0
+    const { data, error } = await buildQuery().range(offset, offset + target - 1)
+    if (error) throw error
+    return data ?? []
+  }
+
+  const rows: Transaction[] = []
+  for (let from = 0; from < target; from += PAGE_SIZE) {
+    const size = Math.min(PAGE_SIZE, target - from)
+    const { data, error } = await buildQuery().range(from, from + size - 1)
+    if (error) throw error
+    const page = data ?? []
+    rows.push(...page)
+    if (page.length < size) break
+  }
+  return rows
+}
+
+/**
+ * Sums EXPENSE transactions per month (YYYY-MM) within a date range, paging
+ * through all rows. Used to compute a historical monthly expense baseline.
+ */
+export async function fetchExpenseTotalsByMonth(
+  startDate: string,
+  endDate: string
+): Promise<Record<string, number>> {
+  const sb = getSupabaseClient()
+  const PAGE_SIZE = 1000
+  const MAX_ROWS = 20000
+  const totals: Record<string, number> = {}
+
+  for (let from = 0; from < MAX_ROWS; from += PAGE_SIZE) {
+    const { data, error } = await sb
+      .from('transactions')
+      .select('amount, transaction_date')
+      .eq('flow_type', 'EXPENSE')
+      .gte('transaction_date', startDate)
+      .lte('transaction_date', endDate)
+      .order('transaction_date', { ascending: true })
+      .order('id', { ascending: true })
+      .range(from, from + PAGE_SIZE - 1)
+    if (error) throw error
+    const rows = data ?? []
+    for (const row of rows) {
+      const key = String(row.transaction_date || '').slice(0, 7)
+      if (!key) continue
+      totals[key] = (totals[key] ?? 0) + Number(row.amount || 0)
+    }
+    if (rows.length < PAGE_SIZE) break
+  }
+  return totals
 }
 
 export async function fetchRecentTransactions(limit = 20): Promise<Transaction[]> {
@@ -315,9 +374,38 @@ export async function insertGoal(goal: {
 
 export async function updateGoalAmount(id: string, current_amount: number): Promise<void> {
   const sb = getSupabaseClient()
+  // Mark the goal achieved automatically once savings reach the target.
+  const { data: existing, error: fetchError } = await sb
+    .from('goals')
+    .select('target_amount')
+    .eq('id', id)
+    .single()
+  if (fetchError) throw fetchError
+  const target = Number(existing?.target_amount ?? 0)
+  const is_achieved = target > 0 && current_amount >= target
   const { error } = await sb
     .from('goals')
-    .update({ current_amount, updated_at: new Date().toISOString() })
+    .update({ current_amount, is_achieved, updated_at: new Date().toISOString() })
+    .eq('id', id)
+  if (error) throw error
+}
+
+export async function updateGoal(
+  id: string,
+  patch: {
+    title?: string
+    target_amount?: number
+    current_amount?: number
+    deadline?: string | null
+    category?: string
+    icon?: string
+    is_achieved?: boolean
+  }
+): Promise<void> {
+  const sb = getSupabaseClient()
+  const { error } = await sb
+    .from('goals')
+    .update({ ...patch, updated_at: new Date().toISOString() })
     .eq('id', id)
   if (error) throw error
 }
@@ -504,17 +592,23 @@ export async function markBillPaid(
 
   const paidAt = opts.paidAt ?? new Date()
   const paymentAmount = Number(opts.amount ?? bill.amount)
+  if (!Number.isFinite(paymentAmount) || paymentAmount <= 0) {
+    throw new Error('Nominal pembayaran harus lebih dari 0')
+  }
   const settledPeriod = bill.due_date.slice(0, 10)
   const shouldCreateTransaction = opts.createTransaction ?? true
+  const sourceAccount = opts.sourceAccount || bill.source_account || ''
+
+  if (shouldCreateTransaction && !sourceAccount) {
+    throw new Error('Rekening sumber tidak valid. Pilih salah satu dompet kamu.')
+  }
 
   let transactionId: string | null = null
   if (shouldCreateTransaction) {
     const tx = await insertClientTransaction({
       flow_type: 'EXPENSE',
-      source_account: opts.sourceAccount || bill.source_account || 'OTHER',
-      category:
-        opts.category ||
-        (bill.bill_type === 'SUBSCRIPTION' ? 'Langganan' : 'Tagihan'),
+      source_account: sourceAccount,
+      category: opts.category || billDefaultTransactionCategory(bill.bill_type),
       description: bill.name,
       merchant_name: bill.provider,
       transaction_date: format(paidAt, 'yyyy-MM-dd'),
@@ -537,33 +631,55 @@ export async function markBillPaid(
     paymentPayload.user_id = userId
   }
 
-  const { data: paymentData, error: paymentError } = await sb
-    .from('bill_payments')
-    .insert(paymentPayload)
-    .select()
-    .single()
-  if (paymentError) throw paymentError
+  let paymentData: BillPayment
+  try {
+    const { data, error: paymentError } = await sb
+      .from('bill_payments')
+      .insert(paymentPayload)
+      .select()
+      .single()
+    if (paymentError) throw paymentError
+    paymentData = data as BillPayment
+  } catch (paymentError) {
+    // Compensate: do not leave an orphaned expense transaction when the
+    // payment record could not be written.
+    if (transactionId) {
+      await sb.from('transactions').delete().eq('id', transactionId).then(() => {}, () => {})
+    }
+    throw paymentError
+  }
 
   // Advance from settledPeriod so late payments advance step-by-step without skipping periods.
   const nextDueDate = computeNextBillDueDate(settledPeriod, bill.cycle)
   const nextStatus: BillStatus = bill.cycle === 'ONE_TIME' ? 'DONE' : bill.status
 
-  const { data: updatedBillData, error: billError } = await sb
-    .from('recurring_bills')
-    .update({
-      due_date: nextDueDate,
-      status: nextStatus,
-      last_paid_at: paidAt.toISOString(),
-      last_paid_amount: paymentAmount,
-      updated_at: new Date().toISOString(),
-    })
-    .eq('id', bill.id)
-    .select()
-    .single()
-  if (billError) throw billError
+  let updatedBillData: RecurringBill
+  try {
+    const { data, error: billError } = await sb
+      .from('recurring_bills')
+      .update({
+        due_date: nextDueDate,
+        status: nextStatus,
+        last_paid_at: paidAt.toISOString(),
+        last_paid_amount: paymentAmount,
+        updated_at: new Date().toISOString(),
+      })
+      .eq('id', bill.id)
+      .select()
+      .single()
+    if (billError) throw billError
+    updatedBillData = data as RecurringBill
+  } catch (billError) {
+    // Compensate: remove the payment row + its transaction so retrying is safe.
+    await sb.from('bill_payments').delete().eq('id', paymentData.id).then(() => {}, () => {})
+    if (transactionId) {
+      await sb.from('transactions').delete().eq('id', transactionId).then(() => {}, () => {})
+    }
+    throw billError
+  }
 
   return {
-    bill: updatedBillData as RecurringBill,
-    payment: paymentData as BillPayment,
+    bill: updatedBillData,
+    payment: paymentData,
   }
 }

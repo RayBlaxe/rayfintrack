@@ -25,7 +25,8 @@ import {
   getStartOfMonth,
   getEndOfMonth,
 } from '@/lib/formatters'
-import { CREDIT_CARD_ACCOUNTS, CATEGORY_EMOJI, CATEGORY_COLORS } from '@/lib/constants'
+import { CATEGORY_EMOJI, CATEGORY_COLORS } from '@/lib/constants'
+import { isDebtAccountName } from '@/lib/bankThemes'
 import { fetchTransactions } from '@/lib/queries'
 import { subscribeToRefresh } from '@/lib/realtimeEvents'
 import { Transaction } from '@/types'
@@ -96,7 +97,7 @@ const SAVINGS_CATEGORIES = new Set([
 
 export default function InsightsPage() {
   const [date, setDate] = useState(new Date())
-  const { transactions, loading: txLoading } = useTransactions({ date, limit: 500 })
+  const { transactions, loading: txLoading } = useTransactions({ date, limit: 5000 })
   const { accounts, loading: accLoading } = useAccounts()
   const { assets } = useAssets()
 
@@ -164,7 +165,7 @@ export default function InsightsPage() {
   // 1. Kas Likuid & Runway
   const totalLiquidCash = useMemo(() => {
     return accounts
-      .filter((a) => !CREDIT_CARD_ACCOUNTS.includes(a.account_name))
+      .filter((a) => !isDebtAccountName(a.account_name))
       .reduce((s, a) => s + Math.max(a.current_balance, 0), 0)
   }, [accounts])
 
@@ -233,13 +234,24 @@ export default function InsightsPage() {
     }
   }, [categorySpendingList, totalIncome, totalExpense])
 
-  // 4. Emergency Runway
-  const runwayMonths = totalExpense > 0 ? (totalLiquidCash / totalExpense).toFixed(1) : '∞'
-  const runwayNum = Number(runwayMonths) || 0
+  // 4. Emergency Runway — average of COMPLETE past months (excludes the
+  // current, still-partial month). No history → say so instead of guessing.
+  const runway = useMemo(() => {
+    const pastMonths = cashflowData.slice(0, -1)
+    const withData = pastMonths.filter((m) => m.pengeluaran > 0)
+    const avgMonthlyExpense =
+      withData.length > 0 ? withData.reduce((s, m) => s + m.pengeluaran, 0) / withData.length : 0
+    const months = avgMonthlyExpense > 0 ? totalLiquidCash / avgMonthlyExpense : null
+    return { months, avgMonthlyExpense, monthsWithData: withData.length }
+  }, [cashflowData, totalLiquidCash])
+
+  const runwayMonths = runway.months === null ? null : runway.months.toFixed(1)
   const runwayStatus =
-    runwayMonths === '∞' || runwayNum >= 6
+    runway.months === null
+      ? { label: 'BUTUH DATA HISTORIS', color: 'text-slate-500 dark:text-slate-400 bg-slate-500/10 border-slate-500/30' }
+      : runway.months >= 6
       ? { label: 'SANGAT AMAN', color: 'text-emerald-500 bg-emerald-500/10 border-emerald-500/30' }
-      : runwayNum >= 3
+      : runway.months >= 3
       ? { label: 'CUKUP', color: 'text-amber-500 bg-amber-500/10 border-amber-500/30' }
       : { label: 'WASPADA', color: 'text-rose-500 bg-rose-500/10 border-rose-500/30' }
 
@@ -271,11 +283,19 @@ export default function InsightsPage() {
                   {runwayStatus.label}
                 </span>
               </div>
-              <div className="text-3xl font-black font-mono text-emerald-600 dark:text-emerald-400">
-                {runwayMonths} Bulan
+              <div
+                className={`text-3xl font-black font-mono ${
+                  runwayMonths === null
+                    ? 'text-slate-400 dark:text-slate-500 text-xl'
+                    : 'text-emerald-600 dark:text-emerald-400'
+                }`}
+              >
+                {runwayMonths === null ? 'Butuh data historis' : `${runwayMonths} Bulan`}
               </div>
               <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-                Berdasarkan kas likuid {formatRupiah(totalLiquidCash)}
+                {runwayMonths === null
+                  ? `Kas likuid ${formatRupiah(totalLiquidCash)} · butuh minimal 1 bulan penuh pengeluaran`
+                  : `Berdasarkan kas likuid ${formatRupiah(totalLiquidCash)} · rata-rata ${formatRupiah(runway.avgMonthlyExpense)}/bln (${runway.monthsWithData} bln)`}
               </p>
             </div>
             <div className="h-12 w-12 rounded-2xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 flex items-center justify-center">

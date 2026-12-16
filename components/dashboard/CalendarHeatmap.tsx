@@ -15,6 +15,14 @@ interface Props {
 
 const DAY_LABELS = ['SN', 'SL', 'RB', 'KM', 'JM', 'SB', 'MG']
 
+/** Local calendar date as YYYY-MM-DD (never via toISOString, which shifts to UTC). */
+function toLocalDateStr(date: Date): string {
+  const y = date.getFullYear()
+  const m = String(date.getMonth() + 1).padStart(2, '0')
+  const d = String(date.getDate()).padStart(2, '0')
+  return `${y}-${m}-${d}`
+}
+
 function getCalendarDays(year: number, month: number) {
   const firstDay = new Date(year, month - 1, 1)
   const lastDay = new Date(year, month, 0)
@@ -25,17 +33,14 @@ function getCalendarDays(year: number, month: number) {
 
   // Prev month padding
   for (let i = startDow - 1; i >= 0; i--) {
-    const d = new Date(firstDay)
-    d.setDate(-i)
-    const dateStr = d.toISOString().split('T')[0]
-    days.push({ dateStr, day: d.getDate(), currentMonth: false })
+    const d = new Date(year, month - 1, -i)
+    days.push({ dateStr: toLocalDateStr(d), day: d.getDate(), currentMonth: false })
   }
 
   // Current month
   for (let d = 1; d <= lastDay.getDate(); d++) {
     const date = new Date(year, month - 1, d)
-    const dateStr = date.toISOString().split('T')[0]
-    days.push({ dateStr, day: d, currentMonth: true })
+    days.push({ dateStr: toLocalDateStr(date), day: d, currentMonth: true })
   }
 
   // Fill to 6 weeks
@@ -43,8 +48,7 @@ function getCalendarDays(year: number, month: number) {
   let nextD = 1
   while (days.length < total) {
     const date = new Date(year, month, nextD++)
-    const dateStr = date.toISOString().split('T')[0]
-    days.push({ dateStr, day: date.getDate(), currentMonth: false })
+    days.push({ dateStr: toLocalDateStr(date), day: date.getDate(), currentMonth: false })
   }
 
   return days
@@ -111,7 +115,7 @@ export function CalendarHeatmap({ year, month, dailyExpenses, selectedDate, onSe
                 {/* Expense badge */}
                 {expense > 0 && currentMonth && (
                   <span className="text-[9px] font-bold font-mono px-1 py-0.5 rounded-md leading-none bg-rose-100 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300">
-                    -{formatRupiahUltraCompact(expense)}
+                    {formatRupiahUltraCompact(expense)}
                   </span>
                 )}
               </motion.button>

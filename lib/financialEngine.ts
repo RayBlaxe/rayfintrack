@@ -69,8 +69,12 @@ export function setStoredEstimatedIncome(amount: number): void {
 }
 
 /**
- * Calculates Effective Baseline Denominator (B_eff)
- * Avoids dividing early-month expenses by sparse pre-salary income.
+ * Calculates Effective Baseline Denominator (B_eff).
+ * Each source reports exactly the number it represents (no silent max() override):
+ *   1. USER_TARGET    — the user's explicit target (always wins)
+ *   2. BUDGET_SUM     — the real sum of this month's category budgets
+ *   3. REALIZED_INCOME — income recorded this month
+ *   4. DEFAULT        — Rp 5.000.000 placeholder, labelled as default in the UI
  */
 export function getEffectiveBaseline(
   totalBudgetLimit: number,
@@ -80,13 +84,11 @@ export function getEffectiveBaseline(
   const userSetting = userEstimatedIncome ?? getStoredEstimatedIncome()
 
   if (userSetting && userSetting > 0) {
-    const baseline = Math.max(userSetting, realizedIncome)
-    return { baseline, source: 'USER_TARGET' }
+    return { baseline: userSetting, source: 'USER_TARGET' }
   }
 
   if (totalBudgetLimit && totalBudgetLimit > 0) {
-    const baseline = Math.max(totalBudgetLimit, realizedIncome)
-    return { baseline, source: 'BUDGET_SUM' }
+    return { baseline: totalBudgetLimit, source: 'BUDGET_SUM' }
   }
 
   if (realizedIncome && realizedIncome > 0) {
@@ -106,7 +108,8 @@ export function compute503020(
   realizedIncome: number,
   currentDay: number,
   daysInMonth: number,
-  customBaseline?: number
+  customBaseline?: number,
+  savingsSpent = 0
 ): Budget503020Result {
   const { baseline, source } = customBaseline
     ? { baseline: customBaseline, source: 'USER_TARGET' as const }
@@ -121,9 +124,14 @@ export function compute503020(
   const needsPctOfBaseline = (needsAmount / effectiveBaseline) * 100
   const wantsPctOfBaseline = (wantsAmount / effectiveBaseline) * 100
 
-  const totalExpense = needsAmount + wantsAmount
-  const projectedRemainingBudget = Math.max(effectiveBaseline - totalExpense, 0)
-  const savingsAmount = Math.max(realizedIncome - totalExpense, 0)
+  // EXPENSE transactions bucketed as savings (Investasi, Tabungan) are
+  // earmarked savings, not consumption: they don't eat the wants budget and
+  // they count toward the 20% savings pillar.
+  const savingsSpentSafe = Math.max(savingsSpent, 0)
+  const budgetSpent = needsAmount + wantsAmount
+  const totalOutflow = budgetSpent + savingsSpentSafe
+  const projectedRemainingBudget = Math.max(effectiveBaseline - budgetSpent, 0)
+  const savingsAmount = savingsSpentSafe + Math.max(realizedIncome - totalOutflow, 0)
   const savingsPctOfBaseline = (savingsAmount / effectiveBaseline) * 100
 
   // Time-pacing
@@ -139,9 +147,9 @@ export function compute503020(
     needsPacingStatus = 'SLIGHTLY_AHEAD'
   }
 
-  // Normalized savings rate (bounded to -100% to +100%)
+  // Normalized savings rate (bounded to -100% to +100%) — investing counts as saving
   const savingsRate = realizedIncome > 0
-    ? Math.max(Math.min(((realizedIncome - totalExpense) / realizedIncome) * 100, 100), -100)
+    ? Math.max(Math.min(((realizedIncome - budgetSpent) / realizedIncome) * 100, 100), -100)
     : 0
 
   return {
@@ -179,7 +187,8 @@ export function computeFinancialHealthScore(
   ccDebt: number,
   totalPersonalDebt: number,
   assetValue: number,
-  isNewUserWithoutActivity?: boolean
+  isNewUserWithoutActivity?: boolean,
+  historicalMonthlyExpense?: number | null
 ): HealthScoreResult {
   // If user is brand new with no transactions and no budget/income activity
   if (isNewUserWithoutActivity || (totalExpense === 0 && liquidAssets <= 0 && assetValue === 0 && (ccDebt + totalPersonalDebt) === 0)) {
@@ -212,14 +221,21 @@ export function computeFinancialHealthScore(
   budgetScore = Math.max(Math.round(budgetScore), 5)
 
   // 2. Liquidity & Runway (30 pts)
-  const monthlyExpenseBaseline = Math.max(effectiveBaseline * 0.8, totalExpense, 1)
-  const runwayMonths = liquidAssets / monthlyExpenseBaseline
+  // Use the historical average of COMPLETE past months when available — never
+  // the partial current month. Without any history, fall back to the budget
+  // baseline and cap the score so no one is called "EXCELLENT" on zero data.
+  const hasHistoricalBaseline = !!historicalMonthlyExpense && historicalMonthlyExpense > 0
+  const monthlyExpenseBaseline = hasHistoricalBaseline
+    ? (historicalMonthlyExpense as number)
+    : Math.max(effectiveBaseline * 0.8, 0)
+  const runwayMonths = monthlyExpenseBaseline > 0 ? liquidAssets / monthlyExpenseBaseline : 0
   let liquidityScore = 0
   if (runwayMonths >= 6) liquidityScore = 30
   else if (runwayMonths >= 3) liquidityScore = 24
   else if (runwayMonths >= 1) liquidityScore = 18
   else if (runwayMonths >= 0.5) liquidityScore = 12
   else liquidityScore = Math.max(Math.round(runwayMonths * 20), 4)
+  if (!hasHistoricalBaseline) liquidityScore = Math.min(liquidityScore, 18)
 
   // 3. Debt & Liability Ratio (20 pts)
   const totalDebts = ccDebt + totalPersonalDebt

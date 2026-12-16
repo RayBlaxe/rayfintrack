@@ -7,6 +7,7 @@ export const ACCOUNT_LABELS: Record<string, string> = {
   CIMB_OCTO_PAY: 'CIMB OCTO Pay',
   SEABANK: 'SeaBank',
   SHOPEEPAY: 'ShopeePay',
+  SPAYLATER: 'SPayLater (Shopee)',
   GOPAY: 'GoPay',
   DANA: 'DANA',
   CASH: 'Tunai',
@@ -23,6 +24,7 @@ export const ACCOUNT_LOGOS: Record<string, string> = {
   CIMB_OCTO_PAY: '💳',
   SEABANK: '🌊',
   SHOPEEPAY: '🛍️',
+  SPAYLATER: '🧾',
   GOPAY: '🟢',
   DANA: '💙',
   CASH: '💵',
@@ -39,6 +41,7 @@ export const ACCOUNT_COLORS: Record<string, string> = {
   CIMB_OCTO_PAY: '#CC0000',
   SEABANK: '#00A0E3',
   SHOPEEPAY: '#EE4D2D',
+  SPAYLATER: '#F53D2D',
   GOPAY: '#00AA5B',
   DANA: '#108EE9',
   CASH: '#6B7280',
@@ -49,8 +52,10 @@ export const ACCOUNT_COLORS: Record<string, string> = {
   OTHER: '#94A3B8',
 }
 
-// PENTING: Kedua kartu kredit wajib masuk ke sini agar ccDebt & Net Worth akurat!
-export const CREDIT_CARD_ACCOUNTS: AccountName[] = ['MEGA_SYARIAH', 'HONEST_CARD']
+// Legacy name list (kept for compatibility). Prefer isDebtAccountName() from
+// lib/bankThemes for new code, because accounts can also be created with custom
+// names (e.g. KARTU_KREDIT / "Kartu Kredit BCA").
+export const CREDIT_CARD_ACCOUNTS: AccountName[] = ['MEGA_SYARIAH', 'HONEST_CARD', 'SPAYLATER', 'KARTU_KREDIT' as AccountName]
 
 // ── Category emojis ───────────────────────────────────────────────────────────
 export const CATEGORY_EMOJI: Record<string, string> = {
@@ -132,6 +137,15 @@ export const NEEDS_CATEGORIES: string[] = [
   'Komitmen Keluarga',
 ]
 
+/** Categories that only make sense for INCOME transactions. */
+export const INCOME_CATEGORIES: string[] = ['Pemasukan', 'Gaji', 'Freelance', 'Bisnis']
+
+/** Categories used for internal wallet transfers. */
+export const TRANSFER_CATEGORIES: string[] = ['Transfer Internal', 'Transfer']
+
+/** Upper bound accepted for a single transaction amount (IDR). */
+export const MAX_TRANSACTION_AMOUNT = 9_999_999_999_999
+
 export const WANTS_CATEGORIES: string[] = [
   'Belanja',
   'Belanja Online',
@@ -195,6 +209,28 @@ export const DEFAULT_AI_RULES = `Pengeluaran terkait kendaraan dan transportasi 
 Jika saya menyebutkan instruksi kategori khusus secara langsung dalam percakapan, selalu patuhi kategori yang saya minta.`
 
 // ── Langganan & Tagihan (Recurring Bills) ─────────────────────────────────────
+
+/**
+ * Category used when a paid bill is written to the transaction ledger.
+ * Always a real expense category from CATEGORY_EMOJI so the transaction shows
+ * its emoji and is bucketed in the 50/30/20 split (bills were previously saved
+ * as "Tagihan"/"Langganan", which are not real categories).
+ */
+export function billDefaultTransactionCategory(billType: BillType): string {
+  switch (billType) {
+    case 'SUBSCRIPTION':
+      return 'Hiburan'
+    case 'CREDIT_CARD':
+    case 'PAY_LATER':
+    case 'LOAN':
+      return 'Cicilan'
+    case 'INSURANCE':
+      return 'Asuransi'
+    default:
+      return 'Tagihan & Utilitas'
+  }
+}
+
 export const BILL_TYPE_META: Record<
   BillType,
   { label: string; icon: string; color: string; tint: string }
