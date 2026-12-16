@@ -6,6 +6,7 @@ import { Send, Loader2, Bot, User, Trash2, Cloud, CloudCheck } from 'lucide-reac
 import { ChatMessage, TransactionDraft } from '@/types'
 import { TransactionDraftCard } from './TransactionDraftCard'
 import { cn } from '@/lib/utils'
+import { showToast } from '@/components/ui/toast'
 
 const SUGGESTIONS = [
   'Beli bensin 30rb cash',
@@ -46,6 +47,7 @@ export function AdvisorChat() {
   const [input, setInput] = useState('')
   const [loading, setLoading] = useState(false)
   const [isSyncing, setIsSyncing] = useState(true)
+  const [confirmReset, setConfirmReset] = useState(false)
   const bottomRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLTextAreaElement>(null)
   const persistPromisesRef = useRef<Map<string, Promise<string | null>>>(new Map())
@@ -61,6 +63,7 @@ export function AdvisorChat() {
     async function loadCloudHistory() {
       try {
         const res = await fetch('/api/advisor/chat')
+        if (!res.ok) throw new Error(`HTTP ${res.status}`)
         const data = await res.json()
 
         if (data.messages && Array.isArray(data.messages) && data.messages.length > 0) {
@@ -109,6 +112,7 @@ export function AdvisorChat() {
         }
       } catch (e) {
         console.warn('Gagal memuat chat cloud:', e)
+        showToast('Riwayat chat cloud gagal dimuat. Percakapan baru tetap bisa dilakukan.', 'error')
       } finally {
         if (active) setIsSyncing(false)
       }
@@ -139,8 +143,8 @@ export function AdvisorChat() {
     setInput(e.target.value)
   }
 
-  async function handleResetChat() {
-    if (!confirm('Hapus seluruh riwayat percakapan AI Advisor di akun cloud ini?')) return
+  async function performResetChat() {
+    setConfirmReset(false)
     const fresh = [{ ...INITIAL_WELCOME, timestamp: new Date() }]
     persistPromisesRef.current.clear()
     persistedIdsRef.current.clear()
@@ -148,9 +152,12 @@ export function AdvisorChat() {
     setMessages(fresh)
     localStorage.removeItem(STORAGE_KEY)
     try {
-      await fetch('/api/advisor/chat', { method: 'DELETE' })
+      const res = await fetch('/api/advisor/chat', { method: 'DELETE' })
+      if (!res.ok) throw new Error('HTTP ' + res.status)
+      showToast('Riwayat percakapan AI dihapus')
     } catch (e) {
       console.error('Failed to clear cloud chat:', e)
+      showToast('Gagal menghapus riwayat cloud. Coba lagi ya.', 'error')
     }
   }
 
@@ -309,7 +316,19 @@ export function AdvisorChat() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ message: text, history }),
       })
-      const data = await res.json()
+      let data: any = null
+      try {
+        data = await res.json()
+      } catch {
+        data = null
+      }
+      if (!res.ok || !data || typeof data !== 'object' || typeof data.error === 'string') {
+        const friendly =
+          data && typeof data.error === 'string' && data.error
+            ? `Maaf, ${data.error}`
+            : 'Maaf, AI Advisor gagal merespons. Coba lagi ya! 🙏'
+        throw new Error(friendly)
+      }
 
       const normalizedDrafts: TransactionDraft[] | undefined =
         Array.isArray(data.drafts) && data.drafts.length > 0
@@ -317,12 +336,17 @@ export function AdvisorChat() {
           : data.draft
             ? [data.draft]
             : undefined
+      const content = typeof data.content === 'string' ? data.content : ''
+
+      if (!content && !normalizedDrafts) {
+        throw new Error('Maaf, AI Advisor mengirim respons kosong. Coba lagi ya! 🙏')
+      }
 
       const aiMsg: ChatMessage = {
         id: (Date.now() + 1).toString(),
         role: 'assistant',
-        type: data.type ?? 'TEXT',
-        content: data.content ?? '',
+        type: data.type === 'TRANSACTION' && normalizedDrafts ? 'TRANSACTION' : 'TEXT',
+        content: content || 'Berikut draft transaksinya:',
         draft:
           normalizedDrafts && normalizedDrafts.length === 1
             ? (data.draft ?? normalizedDrafts[0])
@@ -334,12 +358,13 @@ export function AdvisorChat() {
       }
       setMessages(prev => [...prev, aiMsg])
       persistToCloud(aiMsg)
-    } catch {
+    } catch (e) {
+      const raw = e instanceof Error ? e.message : ''
       const errMsg: ChatMessage = {
         id: (Date.now() + 1).toString(),
         role: 'assistant',
         type: 'TEXT',
-        content: 'Maaf, terjadi kesalahan koneksi. Coba lagi! 🙏',
+        content: raw.startsWith('Maaf') ? raw : 'Maaf, terjadi kesalahan koneksi. Coba lagi! 🙏',
         timestamp: new Date(),
       }
       setMessages(prev => [...prev, errMsg])
@@ -356,7 +381,7 @@ export function AdvisorChat() {
   }
 
   return (
-    <div className="flex flex-col flex-1 min-h-0 w-full bg-white dark:bg-[#111827] sm:rounded-3xl sm:border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
+    <div className="relative flex flex-col flex-1 min-h-0 w-full bg-white dark:bg-[#111827] sm:rounded-3xl sm:border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
       {/* Chat header */}
       <div className="px-5 py-3 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between bg-slate-50/50 dark:bg-slate-900/30">
         <div className="flex items-center gap-2.5">
@@ -376,8 +401,9 @@ export function AdvisorChat() {
         </div>
 
         <button
-          onClick={handleResetChat}
+          onClick={() => setConfirmReset(true)}
           title="Hapus riwayat chat"
+          aria-label="Hapus riwayat chat"
           className="p-2 text-slate-400 hover:text-rose-500 dark:hover:text-rose-400 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
         >
           <Trash2 className="h-4 w-4" />
@@ -495,6 +521,50 @@ export function AdvisorChat() {
           </button>
         </div>
       </div>
+
+      {/* Reset chat confirmation */}
+      {confirmReset && (
+        <div className="absolute inset-0 z-50 flex items-center justify-center p-4">
+          <div
+            className="absolute inset-0 bg-black/60 backdrop-blur-xs"
+            onClick={() => setConfirmReset(false)}
+          />
+          <div
+            role="alertdialog"
+            aria-modal="true"
+            aria-label="Konfirmasi hapus riwayat chat"
+            className="relative w-full max-w-sm bg-white dark:bg-[#111827] rounded-3xl border border-slate-200 dark:border-slate-800 shadow-2xl p-5 space-y-4"
+          >
+            <div className="flex items-start gap-3">
+              <div className="h-10 w-10 rounded-2xl bg-rose-100 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-900/50 flex items-center justify-center flex-shrink-0">
+                <Trash2 className="h-5 w-5 text-rose-600 dark:text-rose-400" />
+              </div>
+              <div>
+                <h3 className="text-base font-bold text-slate-900 dark:text-slate-100">Hapus riwayat chat?</h3>
+                <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
+                  Seluruh percakapan AI Advisor di akun cloud ini akan dihapus permanen.
+                </p>
+              </div>
+            </div>
+            <div className="flex items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setConfirmReset(false)}
+                className="px-4 py-2.5 rounded-xl text-xs font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+              >
+                Batal
+              </button>
+              <button
+                type="button"
+                onClick={performResetChat}
+                className="px-4 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold shadow-md transition-all active:scale-95"
+              >
+                Ya, Hapus
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   )
 }

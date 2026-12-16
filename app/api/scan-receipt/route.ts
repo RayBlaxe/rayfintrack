@@ -5,7 +5,12 @@ import { getSupabaseServer } from '@/lib/supabase/server'
 import { sanitizeTransactionDate } from '@/lib/formatters'
 
 const ACCOUNT_ENUM = ['BCA','CIMB_NIAGA','CIMB_OCTO_PAY','SEABANK','SHOPEEPAY','GOPAY','DANA','CASH','MEGA_SYARIAH','HONEST_CARD','STOCKBIT','E-WALLET','OTHER']
-const CATEGORY_ENUM = ['Makanan & Minuman','Belanja Online','Hiburan','Kesehatan','Pendidikan','Rumah Tangga','Operasional','Cicilan','Komitmen Keluarga','Lifestyle & Dating','Transfer Internal','Gaji','Freelance','Investasi','Lainnya']
+const CATEGORY_ENUM = [
+  'Makanan & Minuman','Transportasi','Belanja','Belanja Online','Hiburan','Kesehatan',
+  'Pendidikan','Tagihan & Utilitas','Rumah Tangga','Asuransi','Olahraga','Perawatan Diri',
+  'Elektronik','Pakaian','Hadiah & Donasi','Perjalanan','Cicilan','Operasional',
+  'Komitmen Keluarga','Lifestyle & Dating','Investasi','Tabungan','Lainnya',
+]
 
 const ALLOWED_MIME_TYPES = new Set([
   'image/jpeg',
@@ -84,13 +89,39 @@ Jika bukan struk/nota, kembalikan { "error": "Bukan struk yang valid" }.`
       config: { responseMimeType: 'application/json' },
     })
 
-    const text = result.text ?? '{}'
-    const data = JSON.parse(text)
+    const text = result.text ?? ''
+    let data: any
+    try {
+      // Gemini sometimes wraps JSON in a markdown fence despite the config.
+      const cleaned = text.trim().replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '')
+      data = JSON.parse(cleaned || '{}')
+    } catch {
+      return NextResponse.json(
+        { error: 'Gagal membaca struk. Coba foto ulang dengan pencahayaan lebih terang dan struk terlihat utuh.' },
+        { status: 422 }
+      )
+    }
 
-    if (data.error) {
+    if (!data || typeof data !== 'object' || Array.isArray(data)) {
+      return NextResponse.json(
+        { error: 'Gagal membaca struk. Coba foto ulang dengan pencahayaan lebih terang dan struk terlihat utuh.' },
+        { status: 422 }
+      )
+    }
+
+    if (typeof data.error === 'string' && data.error) {
       return NextResponse.json({ error: data.error }, { status: 422 })
     }
 
+    // Normalize a partial/empty model response so the client never crashes.
+    const rawAmount = typeof data.amount === 'string'
+      ? Number(data.amount.replace(/[^\d.,-]/g, '').replace(/\.(?=\d{3}\b)/g, '').replace(',', '.'))
+      : Number(data.amount)
+    data.amount = Number.isFinite(rawAmount) && rawAmount > 0 ? rawAmount : 0
+    data.merchant_name = typeof data.merchant_name === 'string' ? data.merchant_name : null
+    data.description = typeof data.description === 'string' ? data.description : ''
+    data.category = typeof data.category === 'string' && data.category ? data.category : 'Lainnya'
+    data.confidence = data.confidence === 'HIGH' || data.confidence === 'MEDIUM' ? data.confidence : 'LOW'
     data.transaction_date = sanitizeTransactionDate(
       typeof data.transaction_date === 'string' ? data.transaction_date : null,
       todayStr
@@ -114,7 +145,7 @@ Jika bukan struk/nota, kembalikan { "error": "Bukan struk yang valid" }.`
   } catch (error) {
     console.error('[scan-receipt]', error)
     return NextResponse.json(
-      { error: error instanceof Error ? error.message : 'Internal error' },
+      { error: 'Terjadi kendala saat memindai struk. Coba lagi beberapa saat.' },
       { status: 500 }
     )
   }

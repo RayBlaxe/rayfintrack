@@ -1,11 +1,14 @@
 'use client'
 
 import React, { useEffect, useId, useMemo, useRef, useState } from 'react'
+import Link from 'next/link'
 import { CheckCircle2, Loader2 } from 'lucide-react'
 import { BillWithMeta } from '@/types'
-import { ACCOUNT_LABELS, CREDIT_CARD_ACCOUNTS } from '@/lib/constants'
+import { ACCOUNT_LABELS, MAX_TRANSACTION_AMOUNT, billDefaultTransactionCategory } from '@/lib/constants'
+import { isDebtAccountName } from '@/lib/bankThemes'
 import { formatRupiah } from '@/lib/formatters'
 import { markBillPaid } from '@/lib/queries'
+import { isCategoryAllowedForFlow } from '@/lib/categoryBuckets'
 import { triggerRefresh } from '@/lib/realtimeEvents'
 import { useAccounts } from '@/hooks/useAccounts'
 import { useCategories } from '@/hooks/useCategories'
@@ -40,14 +43,14 @@ export function PayBillModal({
   const categoryId = `${uid}-category`
   const createTxId = `${uid}-create-tx`
 
-  const { accounts } = useAccounts()
+  const { accounts, loading: accountsLoading } = useAccounts()
   const { categories } = useCategories()
 
   const [amountDigits, setAmountDigits] = useState('')
   const [paymentDate, setPaymentDate] = useState(getTodayJakartaDateString())
   const [sourceAccount, setSourceAccount] = useState('')
   const [accountTouched, setAccountTouched] = useState(false)
-  const [category, setCategory] = useState('Tagihan')
+  const [category, setCategory] = useState('Tagihan & Utilitas')
   const [createTransaction, setCreateTransaction] = useState(true)
   const [loading, setLoading] = useState(false)
   const [succeeded, setSucceeded] = useState(false)
@@ -55,31 +58,24 @@ export function PayBillModal({
   const closeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   const liquidAccounts = useMemo(
-    () => accounts.filter((a) => !CREDIT_CARD_ACCOUNTS.includes(a.account_name)),
+    () => accounts.filter((a) => !isDebtAccountName(a.account_name)),
     [accounts]
   )
 
   const defaultAccountForBill = useMemo(() => {
     if (!bill) return ''
     if (bill.source_account) return bill.source_account
-    return (
-      liquidAccounts[0]?.account_name ??
-      accounts[0]?.account_name ??
-      'OTHER'
-    )
+    return liquidAccounts[0]?.account_name ?? accounts[0]?.account_name ?? ''
   }, [bill, liquidAccounts, accounts])
 
+  // Only real, expense-eligible categories from the user's category list.
   const categoryOptions = useMemo(() => {
-    const topCategories = categories.filter((c) => !c.parent_category)
-    const names = new Set(topCategories.map((c) => c.name))
-    const extras: { name: string; emoji: string }[] = []
-    if (!names.has('Tagihan')) extras.push({ name: 'Tagihan', emoji: '🧾' })
-    if (!names.has('Langganan')) extras.push({ name: 'Langganan', emoji: '🎬' })
-    return [
-      ...extras,
-      ...topCategories.map((c) => ({ name: c.name, emoji: c.emoji })),
-    ]
+    return categories
+      .filter((c) => !c.parent_category && isCategoryAllowedForFlow(c.name, 'EXPENSE'))
+      .map((c) => ({ name: c.name, emoji: c.emoji }))
   }, [categories])
+
+  const hasAccounts = accounts.length > 0
 
   useEffect(() => {
     return () => {
@@ -97,12 +93,20 @@ export function PayBillModal({
       setPaymentDate(getTodayJakartaDateString())
       setSourceAccount(defaultAccountForBill)
       setAccountTouched(false)
-      setCategory(bill.bill_type === 'SUBSCRIPTION' ? 'Langganan' : 'Tagihan')
+      setCategory(billDefaultTransactionCategory(bill.bill_type))
       setCreateTransaction(true)
       setSucceeded(false)
       setError('')
     }
   }, [open, bill]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    if (open && !accountsLoading && accounts.length === 0) {
+      // No wallet to debit — don't offer to create a ledger transaction.
+      setSourceAccount('')
+      setCreateTransaction(false)
+    }
+  }, [open, accountsLoading, accounts.length])
 
   useEffect(() => {
     if (open && bill && !accountTouched && !bill.source_account && defaultAccountForBill) {
@@ -114,10 +118,10 @@ export function PayBillModal({
 
   const numericAmount = Number(amountDigits) || 0
   const formattedAmount = formatAmountDigits(amountDigits)
+  const todayDate = getTodayJakartaDateString()
 
   const hasMissingAccount =
     Boolean(sourceAccount) &&
-    sourceAccount !== 'OTHER' &&
     !accounts.some((a) => a.account_name === sourceAccount)
 
   async function handleSubmit(e: React.FormEvent) {
@@ -128,12 +132,31 @@ export function PayBillModal({
       setError('Nominal pembayaran harus lebih dari 0')
       return
     }
+    if (numericAmount > MAX_TRANSACTION_AMOUNT) {
+      setError('Nominal terlalu besar. Maksimal Rp 9.999.999.999.999.')
+      return
+    }
     if (!paymentDate) {
       setError('Tanggal pembayaran wajib diisi')
       return
     }
 
     const todayStr = getTodayJakartaDateString()
+    if (paymentDate > todayStr) {
+      setError('Tanggal pembayaran tidak boleh di masa depan.')
+      return
+    }
+    if (createTransaction) {
+      if (!hasAccounts) {
+        setError('Belum ada rekening di dompet kamu. Tambahkan dompet dulu atau matikan "Catat sebagai transaksi".')
+        return
+      }
+      if (!sourceAccount || !accounts.some((a) => a.account_name === sourceAccount)) {
+        setError('Rekening sumber tidak valid. Pilih salah satu dompet kamu.')
+        return
+      }
+    }
+
     const paidAt =
       paymentDate === todayStr
         ? new Date()
@@ -263,13 +286,30 @@ export function PayBillModal({
               name="payment_date"
               type="date"
               required
+              max={todayDate}
               value={paymentDate}
               onChange={(e) => {
+                e.currentTarget.setCustomValidity('')
                 setPaymentDate(e.target.value)
                 if (error) setError('')
               }}
+              onInvalid={(e) => {
+                const el = e.currentTarget
+                if (el.validity.rangeOverflow) {
+                  el.setCustomValidity('Tanggal pembayaran tidak boleh di masa depan.')
+                } else if (el.validity.valueMissing) {
+                  el.setCustomValidity('Tanggal pembayaran wajib diisi.')
+                } else {
+                  el.setCustomValidity('')
+                }
+              }}
               className="w-full h-11 px-3.5 bg-slate-50 dark:bg-slate-900/80 border border-slate-300 dark:border-slate-700 rounded-xl text-sm font-mono text-slate-900 dark:text-slate-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/30 focus:border-emerald-600"
             />
+            {paymentDate > todayDate && (
+              <p className="text-[11px] font-semibold text-rose-600 dark:text-rose-400">
+                Tanggal pembayaran tidak boleh di masa depan.
+              </p>
+            )}
           </div>
 
           {/* Source Account & Category */}
@@ -297,15 +337,15 @@ export function PayBillModal({
                     {ACCOUNT_LABELS[sourceAccount] ?? sourceAccount}
                   </option>
                 )}
+                {!hasAccounts && (
+                  <option value="">Belum ada rekening</option>
+                )}
                 {accounts.map((acc) => (
                   <option key={acc.id} value={acc.account_name}>
                     {ACCOUNT_LABELS[acc.account_name] ?? acc.account_name} (
                     {formatRupiah(acc.current_balance)})
                   </option>
                 ))}
-                {accounts.length === 0 && !hasMissingAccount && (
-                  <option value="OTHER">Lainnya</option>
-                )}
               </select>
             </div>
 
@@ -334,6 +374,18 @@ export function PayBillModal({
           </div>
 
           {/* Create Transaction Switch */}
+          {!accountsLoading && !hasAccounts && (
+            <div className="rounded-xl border border-amber-300 dark:border-amber-800/70 bg-amber-50 dark:bg-amber-950/30 p-3 text-[11px] text-amber-800 dark:text-amber-200 space-y-0.5">
+              <p className="font-semibold">Belum ada rekening di dompet kamu.</p>
+              <p>
+                Pembayaran tetap tercatat, tapi transaksi tidak bisa dibuat otomatis.{' '}
+                <Link href="/wallets" className="font-bold underline underline-offset-2">
+                  Tambah dompet dulu
+                </Link>
+                .
+              </p>
+            </div>
+          )}
           <div className="p-3.5 rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/50 flex items-center justify-between gap-3">
             <div>
               <label
@@ -343,12 +395,13 @@ export function PayBillModal({
                 Catat sebagai transaksi
               </label>
               <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                Saldo akun otomatis berkurang
+                {hasAccounts ? 'Saldo akun otomatis berkurang' : 'Butuh rekening dulu'}
               </p>
             </div>
             <Switch
               id={createTxId}
-              checked={createTransaction}
+              checked={createTransaction && hasAccounts}
+              disabled={!hasAccounts}
               onCheckedChange={setCreateTransaction}
               className="data-[state=unchecked]:bg-slate-300 dark:data-[state=unchecked]:bg-slate-700 data-[state=checked]:bg-emerald-500"
             />

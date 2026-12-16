@@ -1,11 +1,13 @@
 'use client'
-import { useState, useRef, useMemo } from 'react'
+import { useState, useEffect, useRef, useMemo } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
+import Link from 'next/link'
 import { Camera, Image as ImageIcon, Loader2, RefreshCw, CheckCircle2, AlertTriangle } from 'lucide-react'
-import { ScanResult } from '@/types'
-import { ACCOUNT_LABELS, CATEGORY_EMOJI } from '@/lib/constants'
+import { ScanResult, AccountName } from '@/types'
+import { ACCOUNT_LABELS, CATEGORY_EMOJI, MAX_TRANSACTION_AMOUNT } from '@/lib/constants'
 import { insertClientTransaction } from '@/lib/queries'
 import { triggerRefresh } from '@/lib/realtimeEvents'
+import { isCategoryAllowedForFlow } from '@/lib/categoryBuckets'
 import { useCategories } from '@/hooks/useCategories'
 import { useAccounts } from '@/hooks/useAccounts'
 
@@ -37,7 +39,7 @@ export default function ScannerPage() {
   const [merchantName, setMerchantName] = useState('')
   const [amount, setAmount] = useState<number>(0)
   const [category, setCategory] = useState('Lainnya')
-  const [sourceAccount, setSourceAccount] = useState('OTHER')
+  const [sourceAccount, setSourceAccount] = useState('')
   const [transactionDate, setTransactionDate] = useState<string>(getTodayWib)
   const [description, setDescription] = useState('')
 
@@ -46,19 +48,29 @@ export default function ScannerPage() {
     [categories]
   )
 
-  const accountOptions = useMemo(() => {
-    const names = accounts.length > 0
-      ? accounts.map((a) => a.account_name as string)
-      : Object.keys(ACCOUNT_LABELS)
-    if (sourceAccount && !names.includes(sourceAccount)) {
-      return [...names, sourceAccount]
+  // Receipt scans always save as EXPENSE — never offer income/transfer categories.
+  const expenseCategories = useMemo(
+    () => topCategories.filter((c) => isCategoryAllowedForFlow(c.name, 'EXPENSE')),
+    [topCategories]
+  )
+
+  // Only the user's real wallets — no hardcoded preset account list.
+  const accountOptions = useMemo(
+    () => accounts.map((a) => a.account_name as string),
+    [accounts]
+  )
+
+  // Keep the selected wallet valid once accounts finish loading.
+  useEffect(() => {
+    if (accountOptions.length === 0) return
+    if (!sourceAccount || !accountOptions.includes(sourceAccount)) {
+      setSourceAccount(accountOptions[0])
     }
-    return names
-  }, [accounts, sourceAccount])
+  }, [accountOptions, sourceAccount])
 
   const hasCurrentCategory = useMemo(
-    () => topCategories.some((c) => c.name === category),
-    [topCategories, category]
+    () => expenseCategories.some((c) => c.name === category),
+    [expenseCategories, category]
   )
 
   function handleFileChange(e: React.ChangeEvent<HTMLInputElement>) {
@@ -79,30 +91,84 @@ export default function ScannerPage() {
       const fd = new FormData()
       fd.append('image', file)
       const res = await fetch('/api/scan-receipt', { method: 'POST', body: fd })
-      const data = await res.json()
-      if (data.error) {
-        setError(data.error)
+
+      // The API can fail with a non-JSON body (proxy/HTML error page) — never
+      // let res.json() throw a cryptic "Unexpected token" at the user.
+      let data: any = null
+      try {
+        data = await res.json()
+      } catch {
+        data = null
+      }
+
+      if (!res.ok || !data || typeof data !== 'object' || Array.isArray(data)) {
+        const fallback =
+          res.status === 413
+            ? 'Ukuran gambar terlalu besar. Maksimal 5MB.'
+            : res.status === 401
+              ? 'Sesi kamu berakhir. Silakan masuk lagi lalu coba scan ulang.'
+              : 'Gagal memproses gambar. Pastikan foto struk jelas dan coba lagi.'
+        setError(data && typeof data.error === 'string' ? data.error : fallback)
         return
       }
-      const scanned = data as ScanResult
-      setResult(scanned)
-      setMerchantName(scanned.merchant_name ?? '')
-      setAmount(Number(scanned.amount) || 0)
-      setCategory(scanned.category || 'Lainnya')
-      setSourceAccount(scanned.source_account || accounts[0]?.account_name || 'OTHER')
-      setTransactionDate(
-        scanned.transaction_date ? scanned.transaction_date.slice(0, 10) : getTodayWib()
+      if (typeof data.error === 'string' && data.error) {
+        setError(
+          data.error === 'Bukan struk yang valid'
+            ? 'Gambar ini sepertinya bukan struk/nota. Coba foto struk dengan jelas.'
+            : data.error
+        )
+        return
+      }
+
+      const scanned = data as Partial<ScanResult>
+      const parsedAmount = Number(scanned.amount)
+      const confidence =
+        scanned.confidence === 'HIGH' || scanned.confidence === 'MEDIUM' || scanned.confidence === 'LOW'
+          ? scanned.confidence
+          : 'LOW'
+      const categoryNames = expenseCategories.map((c) => c.name)
+      const scannedCategory =
+        typeof scanned.category === 'string' && categoryNames.includes(scanned.category)
+          ? scanned.category
+          : 'Lainnya'
+      const scannedDate =
+        typeof scanned.transaction_date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(scanned.transaction_date)
+          ? scanned.transaction_date.slice(0, 10)
+          : getTodayWib()
+
+      setResult({
+        merchant_name: typeof scanned.merchant_name === 'string' ? scanned.merchant_name : null,
+        amount: Number.isFinite(parsedAmount) && parsedAmount > 0 ? parsedAmount : 0,
+        category: scannedCategory,
+        transaction_date: scannedDate > getTodayWib() ? getTodayWib() : scannedDate,
+        description: typeof scanned.description === 'string' ? scanned.description : '',
+        source_account: scanned.source_account,
+        confidence,
+      } as ScanResult)
+      setMerchantName(typeof scanned.merchant_name === 'string' ? scanned.merchant_name : '')
+      setAmount(Number.isFinite(parsedAmount) && parsedAmount > 0 ? parsedAmount : 0)
+      setCategory(scannedCategory)
+      const walletNames = accounts.map((a) => a.account_name as string)
+      setSourceAccount(
+        scanned.source_account && walletNames.includes(scanned.source_account)
+          ? scanned.source_account
+          : (walletNames[0] || '')
       )
-      setDescription(scanned.description || scanned.merchant_name || '')
+      setTransactionDate(scannedDate > getTodayWib() ? getTodayWib() : scannedDate)
+      setDescription(
+        typeof scanned.description === 'string' && scanned.description
+          ? scanned.description
+          : (typeof scanned.merchant_name === 'string' ? scanned.merchant_name : '')
+      )
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Gagal memproses gambar')
+      setError('Gagal memproses gambar. Periksa koneksi kamu lalu coba lagi.')
     } finally {
       setScanning(false)
     }
   }
 
   function handleAmountChange(raw: string) {
-    const digits = raw.replace(/\D/g, '')
+    const digits = raw.replace(/\D/g, '').slice(0, 13)
     setAmount(digits ? Number(digits) : 0)
   }
 
@@ -112,6 +178,26 @@ export default function ScannerPage() {
       setError('Nominal belanja harus lebih dari 0')
       return
     }
+    if (amount > MAX_TRANSACTION_AMOUNT) {
+      setError('Nominal terlalu besar. Maksimal Rp 9.999.999.999.999.')
+      return
+    }
+    if (!transactionDate) {
+      setError('Tanggal transaksi wajib diisi')
+      return
+    }
+    if (transactionDate > getTodayWib()) {
+      setError('Tanggal transaksi tidak boleh di masa depan')
+      return
+    }
+    if (accounts.length === 0) {
+      setError('Belum ada rekening di dompet kamu. Tambahkan dompet dulu di halaman Dompet.')
+      return
+    }
+    if (!sourceAccount || !accountOptions.includes(sourceAccount)) {
+      setError('Rekening sumber tidak valid. Pilih salah satu dompet kamu.')
+      return
+    }
     setSaving(true)
     setError('')
     try {
@@ -119,9 +205,9 @@ export default function ScannerPage() {
         description: description.trim() || merchantName.trim() || 'Transaksi dari scan',
         amount,
         category: category || 'Lainnya',
-        source_account: sourceAccount || 'OTHER',
+        source_account: sourceAccount as AccountName,
         flow_type: 'EXPENSE',
-        transaction_date: transactionDate || getTodayWib(),
+        transaction_date: transactionDate,
         merchant_name: merchantName.trim() || null,
       })
       triggerRefresh()
@@ -141,7 +227,7 @@ export default function ScannerPage() {
     setMerchantName('')
     setAmount(0)
     setCategory('Lainnya')
-    setSourceAccount('OTHER')
+    setSourceAccount(accountOptions[0] || '')
     setTransactionDate(getTodayWib())
     setDescription('')
     if (cameraInputRef.current) cameraInputRef.current.value = ''
@@ -268,7 +354,7 @@ export default function ScannerPage() {
                 className="text-[10px] font-bold px-2.5 py-1 rounded-full uppercase tracking-wider"
                 style={{ color: confidenceColor, backgroundColor: `${confidenceColor}20` }}
               >
-                {result.confidence} CONFIDENCE
+                {result.confidence || 'LOW'} CONFIDENCE
               </span>
             </div>
 
@@ -330,7 +416,7 @@ export default function ScannerPage() {
                     onChange={(e) => setCategory(e.target.value)}
                     className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-900 text-slate-900 dark:text-slate-100 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 disabled:opacity-60"
                   >
-                    {topCategories.map((c) => (
+                    {expenseCategories.map((c) => (
                       <option key={c.name} value={c.name}>
                         {c.emoji || emojiMap[c.name] || CATEGORY_EMOJI[c.name] || '📦'} {c.name}
                       </option>
@@ -350,6 +436,7 @@ export default function ScannerPage() {
                   <input
                     type="date"
                     disabled={saving || saved}
+                    max={getTodayWib()}
                     value={transactionDate}
                     onChange={(e) => setTransactionDate(e.target.value)}
                     className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-900 text-slate-900 dark:text-slate-100 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 disabled:opacity-60"
@@ -362,15 +449,28 @@ export default function ScannerPage() {
                 <label className="text-xs font-semibold text-slate-500 dark:text-slate-400">
                   Sumber Akun
                 </label>
+                {accountOptions.length === 0 && (
+                  <div className="rounded-xl border border-amber-300 dark:border-amber-800/70 bg-amber-50 dark:bg-amber-950/30 p-2.5 text-[11px] text-amber-800 dark:text-amber-200 space-y-0.5">
+                    <p className="font-semibold">Belum ada rekening di dompet kamu.</p>
+                    <p>
+                      Tambahkan dompet dulu di halaman{' '}
+                      <Link href="/wallets" className="font-bold underline underline-offset-2">
+                        Dompet
+                      </Link>{' '}
+                      supaya transaksi tercatat ke saldo yang benar.
+                    </p>
+                  </div>
+                )}
                 <select
-                  disabled={saving || saved}
-                  value={sourceAccount}
+                  disabled={saving || saved || accountOptions.length === 0}
+                  value={accountOptions.includes(sourceAccount) ? sourceAccount : ''}
                   onChange={(e) => setSourceAccount(e.target.value)}
                   className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-900 text-slate-900 dark:text-slate-100 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 disabled:opacity-60"
                 >
+                  {accountOptions.length === 0 && <option value="">Belum ada rekening</option>}
                   {accountOptions.map((acc) => (
                     <option key={acc} value={acc}>
-                      {ACCOUNT_LABELS[acc] ?? acc}
+                      {ACCOUNT_LABELS[acc as AccountName] ?? acc}
                     </option>
                   ))}
                 </select>
@@ -402,7 +502,7 @@ export default function ScannerPage() {
                 <button
                   type="button"
                   onClick={handleSave}
-                  disabled={saving}
+                  disabled={saving || accountOptions.length === 0}
                   className="w-full py-3.5 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white dark:bg-emerald-500 dark:hover:bg-emerald-600 dark:text-slate-950 font-bold flex items-center justify-center gap-2 shadow-md transition-all disabled:opacity-50"
                 >
                   {saving && <Loader2 className="h-4 w-4 animate-spin" />}

@@ -4,11 +4,17 @@ import { useState, useRef, useEffect } from 'react'
 import { motion } from 'framer-motion'
 import { CheckCircle2, Loader2, X, Pencil } from 'lucide-react'
 import { TransactionDraft, AccountName, FlowType } from '@/types'
-import { ACCOUNT_LABELS, CATEGORY_EMOJI } from '@/lib/constants'
+import { ACCOUNT_LABELS, CATEGORY_EMOJI, MAX_TRANSACTION_AMOUNT } from '@/lib/constants'
 import { formatRupiah } from '@/lib/formatters'
 import { insertClientTransaction } from '@/lib/queries'
 import { triggerRefresh } from '@/lib/realtimeEvents'
+import { isCategoryAllowedForFlow, defaultCategoryForFlow } from '@/lib/categoryBuckets'
 import { useCategories } from '@/hooks/useCategories'
+import { useAccounts } from '@/hooks/useAccounts'
+
+function getTodayWib(): string {
+  return new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Jakarta' })
+}
 
 interface Props {
   draft: TransactionDraft
@@ -18,11 +24,17 @@ interface Props {
   onDiscard?: () => void
 }
 
-const ACCOUNTS = Object.keys(ACCOUNT_LABELS) as AccountName[]
-
 export function TransactionDraftCard({ draft, onSaved, saved: initialSaved, label, onDiscard }: Props) {
   const { categories, emojiMap } = useCategories()
-  const [currentDraft, setCurrentDraft] = useState<TransactionDraft>(draft)
+  const { accounts } = useAccounts()
+  const accountNames = accounts.map((a) => a.account_name as AccountName)
+  const [currentDraft, setCurrentDraft] = useState<TransactionDraft>(() => ({
+    ...draft,
+    amount: Number(draft.amount) || 0,
+    description: draft.description || draft.merchant_name || draft.category || '',
+    flow_type: draft.flow_type || 'EXPENSE',
+    transaction_date: draft.transaction_date || getTodayWib(),
+  }))
   const [saving, setSaving] = useState(false)
   const [saved, setSaved] = useState(initialSaved ?? false)
   const [error, setError] = useState('')
@@ -37,14 +49,40 @@ export function TransactionDraftCard({ draft, onSaved, saved: initialSaved, labe
     }
   }, [initialSaved])
 
+  // The AI draft may reference an account the user does not own: repoint it to a
+  // real wallet so the saved transaction always moves a balance.
+  useEffect(() => {
+    if (accountNames.length === 0) return
+    if (!currentDraft.source_account || !accountNames.includes(currentDraft.source_account as AccountName)) {
+      setCurrentDraft((prev) => ({ ...prev, source_account: accountNames[0] }))
+    }
+  }, [accountNames, currentDraft.source_account])
+
+  const accountOptions =
+    accountNames.length > 0 && currentDraft.source_account && !accountNames.includes(currentDraft.source_account as AccountName)
+      ? [currentDraft.source_account, ...accountNames]
+      : accountNames
+
   const FLOW_LABELS: Record<string, string> = {
     EXPENSE: '💸 Pengeluaran',
     INCOME: '💰 Pemasukan',
     TRANSFER_INTERNAL: '🔄 Transfer',
   }
 
-  // Filter top-level categories
+  // Filter top-level categories by the draft's flow type
   const topCategories = categories.filter((c) => !c.parent_category)
+  const allowedCategories = topCategories.filter((c) =>
+    isCategoryAllowedForFlow(c.name, currentDraft.flow_type)
+  )
+  const destinationOptions = accountNames.filter((a) => a !== currentDraft.source_account)
+
+  // Keep category valid when the flow type changes during editing.
+  useEffect(() => {
+    if (allowedCategories.length === 0) return
+    if (!allowedCategories.some((c) => c.name === currentDraft.category)) {
+      setCurrentDraft((prev) => ({ ...prev, category: defaultCategoryForFlow(prev.flow_type) }))
+    }
+  }, [allowedCategories, currentDraft.category])
 
   async function handleSave() {
     if (savedRef.current || savingRef.current || saved) {
@@ -54,17 +92,65 @@ export function TransactionDraftCard({ draft, onSaved, saved: initialSaved, labe
       setError('Nominal harus lebih dari 0')
       return
     }
+    if (Number(currentDraft.amount) > MAX_TRANSACTION_AMOUNT) {
+      setError('Nominal terlalu besar. Maksimal Rp 9.999.999.999.999.')
+      return
+    }
+    if (!currentDraft.transaction_date) {
+      setError('Tanggal transaksi wajib diisi')
+      return
+    }
+    if (currentDraft.transaction_date > getTodayWib()) {
+      setError('Tanggal transaksi tidak boleh di masa depan')
+      return
+    }
+
+    if (accountNames.length === 0) {
+      setError('Belum ada rekening di dompet kamu. Tambahkan dompet dulu di halaman Dompet.')
+      return
+    }
+    if (!currentDraft.source_account || !accountNames.includes(currentDraft.source_account as AccountName)) {
+      setError('Rekening sumber tidak valid. Pilih salah satu dompet kamu.')
+      return
+    }
+    if (currentDraft.flow_type === 'TRANSFER_INTERNAL') {
+      if (!currentDraft.destination_account) {
+        setError('Akun tujuan transfer wajib dipilih')
+        return
+      }
+      if (currentDraft.destination_account === currentDraft.source_account) {
+        setError('Akun sumber dan akun tujuan transfer tidak boleh sama')
+        return
+      }
+      if (!accountNames.includes(currentDraft.destination_account as AccountName)) {
+        setError('Rekening tujuan transfer tidak ada di dompet kamu.')
+        return
+      }
+    }
 
     savingRef.current = true
     setSaving(true)
     setError('')
     try {
-      await insertClientTransaction(currentDraft)
+      const payload: TransactionDraft = {
+        ...currentDraft,
+        amount: Number(currentDraft.amount),
+        description:
+          (currentDraft.description || '').trim() ||
+          (currentDraft.merchant_name || '').trim() ||
+          currentDraft.category ||
+          'Transaksi',
+        destination_account:
+          currentDraft.flow_type === 'TRANSFER_INTERNAL'
+            ? currentDraft.destination_account
+            : null,
+      }
+      await insertClientTransaction(payload)
       triggerRefresh()
       savedRef.current = true
       setSaved(true)
       setIsEditing(false)
-      onSaved(currentDraft)
+      onSaved(payload)
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Gagal menyimpan transaksi')
     } finally {
@@ -121,7 +207,28 @@ export function TransactionDraftCard({ draft, onSaved, saved: initialSaved, labe
           {isEditing && !saved ? (
             <select
               value={currentDraft.flow_type}
-              onChange={(e) => setCurrentDraft((prev) => ({ ...prev, flow_type: e.target.value as FlowType }))}
+              onChange={(e) => {
+                const nextFlow = e.target.value as FlowType
+                setError('')
+                setCurrentDraft((prev) => {
+                  const next: TransactionDraft = { ...prev, flow_type: nextFlow }
+                  if (nextFlow === 'TRANSFER_INTERNAL') {
+                    if (!next.destination_account || next.destination_account === next.source_account) {
+                      const candidate = accountNames.find((a) => a !== next.source_account) || null
+                      next.destination_account = candidate
+                    }
+                    if (!isCategoryAllowedForFlow(next.category, nextFlow)) {
+                      next.category = defaultCategoryForFlow(nextFlow)
+                    }
+                  } else {
+                    next.destination_account = null
+                    if (!isCategoryAllowedForFlow(next.category, nextFlow)) {
+                      next.category = defaultCategoryForFlow(nextFlow)
+                    }
+                  }
+                  return next
+                })
+              }}
               className="bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg px-2 py-1 text-slate-900 dark:text-slate-100 text-xs font-semibold focus:outline-none"
             >
               <option value="EXPENSE">💸 Pengeluaran</option>
@@ -139,8 +246,13 @@ export function TransactionDraftCard({ draft, onSaved, saved: initialSaved, labe
               <span className="font-bold text-slate-500">Rp</span>
               <input
                 type="number"
+                min="1"
+                max={MAX_TRANSACTION_AMOUNT}
                 value={currentDraft.amount || ''}
-                onChange={(e) => setCurrentDraft((prev) => ({ ...prev, amount: Number(e.target.value) || 0 }))}
+                onChange={(e) => {
+                  setError('')
+                  setCurrentDraft((prev) => ({ ...prev, amount: Number(e.target.value) || 0 }))
+                }}
                 className="w-28 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg px-2 py-1 text-slate-900 dark:text-slate-100 font-mono text-xs font-bold text-right focus:outline-none focus:border-emerald-600"
               />
             </div>
@@ -164,13 +276,13 @@ export function TransactionDraftCard({ draft, onSaved, saved: initialSaved, labe
           {isEditing && !saved ? (
             <input
               type="text"
-              value={currentDraft.description}
+              value={currentDraft.description || ''}
               onChange={(e) => setCurrentDraft((prev) => ({ ...prev, description: e.target.value }))}
               className="flex-1 max-w-[200px] bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg px-2 py-1 text-slate-900 dark:text-slate-100 text-xs text-right focus:outline-none focus:border-emerald-600"
             />
           ) : (
             <span className="text-slate-900 dark:text-slate-100 font-bold truncate max-w-[180px]">
-              {currentDraft.description}
+              {currentDraft.description || 'Tanpa keterangan'}
             </span>
           )}
         </div>
@@ -184,7 +296,7 @@ export function TransactionDraftCard({ draft, onSaved, saved: initialSaved, labe
               onChange={(e) => setCurrentDraft((prev) => ({ ...prev, category: e.target.value }))}
               className="bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg px-2 py-1 text-slate-900 dark:text-slate-100 text-xs focus:outline-none focus:border-emerald-600"
             >
-              {topCategories.map((c) => (
+              {allowedCategories.map((c) => (
                 <option key={c.name} value={c.name}>
                   {c.emoji || emojiMap[c.name] || '📦'} {c.name}
                 </option>
@@ -203,10 +315,18 @@ export function TransactionDraftCard({ draft, onSaved, saved: initialSaved, labe
           {isEditing && !saved ? (
             <select
               value={currentDraft.source_account}
-              onChange={(e) => setCurrentDraft((prev) => ({ ...prev, source_account: e.target.value as AccountName }))}
+              onChange={(e) => {
+                const nextSource = e.target.value as AccountName
+                setCurrentDraft((prev) => ({
+                  ...prev,
+                  source_account: nextSource,
+                  destination_account:
+                    prev.destination_account === nextSource ? null : prev.destination_account,
+                }))
+              }}
               className="bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg px-2 py-1 text-slate-900 dark:text-slate-100 text-xs font-semibold focus:outline-none focus:border-emerald-600"
             >
-              {ACCOUNTS.map((acc) => (
+              {accountOptions.map((acc) => (
                 <option key={acc} value={acc}>
                   {ACCOUNT_LABELS[acc] ?? acc}
                 </option>
@@ -219,6 +339,38 @@ export function TransactionDraftCard({ draft, onSaved, saved: initialSaved, labe
           )}
         </div>
 
+        {/* Akun Tujuan (transfer) */}
+        {(currentDraft.flow_type === 'TRANSFER_INTERNAL' || currentDraft.destination_account) && (
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-slate-600 dark:text-slate-400 font-medium">Akun Tujuan</span>
+            {isEditing && !saved ? (
+              <select
+                value={currentDraft.destination_account || ''}
+                onChange={(e) =>
+                  setCurrentDraft((prev) => ({
+                    ...prev,
+                    destination_account: (e.target.value || null) as AccountName | null,
+                  }))
+                }
+                className="bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg px-2 py-1 text-slate-900 dark:text-slate-100 text-xs font-semibold focus:outline-none focus:border-emerald-600"
+              >
+                <option value="">Pilih akun tujuan</option>
+                {destinationOptions.map((acc) => (
+                  <option key={acc} value={acc}>
+                    {ACCOUNT_LABELS[acc] ?? acc}
+                  </option>
+                ))}
+              </select>
+            ) : (
+              <span className="text-slate-900 dark:text-slate-100 font-bold">
+                {currentDraft.destination_account
+                  ? ACCOUNT_LABELS[currentDraft.destination_account] ?? currentDraft.destination_account
+                  : 'Belum dipilih'}
+              </span>
+            )}
+          </div>
+        )}
+
         {/* Tanggal */}
         <div className="flex items-center justify-between gap-2">
           <span className="text-slate-600 dark:text-slate-400 font-medium">Tanggal</span>
@@ -229,8 +381,12 @@ export function TransactionDraftCard({ draft, onSaved, saved: initialSaved, labe
           ) : (
             <input
               type="date"
+              max={getTodayWib()}
               value={currentDraft.transaction_date}
-              onChange={(e) => setCurrentDraft((prev) => ({ ...prev, transaction_date: e.target.value }))}
+              onChange={(e) => {
+                setError('')
+                setCurrentDraft((prev) => ({ ...prev, transaction_date: e.target.value }))
+              }}
               className="bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg px-2 py-0.5 text-slate-900 dark:text-slate-100 font-mono text-xs focus:outline-none focus:border-emerald-600"
             />
           )}

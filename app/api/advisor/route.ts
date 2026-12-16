@@ -25,7 +25,7 @@ const MAX_TOOL_TURNS = 3
 
 const ACCOUNT_ENUM = [
   'BCA', 'CIMB_NIAGA', 'CIMB_OCTO_PAY', 'SEABANK', 'SHOPEEPAY',
-  'GOPAY', 'DANA', 'CASH', 'MEGA_SYARIAH', 'HONEST_CARD', 'STOCKBIT', 'E-WALLET', 'OTHER'
+  'GOPAY', 'DANA', 'CASH', 'MEGA_SYARIAH', 'HONEST_CARD', 'SPAYLATER', 'STOCKBIT', 'E-WALLET', 'OTHER'
 ]
 
 const FLOW_ENUM = ['EXPENSE', 'INCOME', 'TRANSFER_INTERNAL']
@@ -162,8 +162,10 @@ ATURAN UTAMA & EKSTRAKSI TRANSAKSI:
      { "type": "TRANSACTION", "content": "konfirmasi singkat ramah", "draft": { "description": string, "amount": number, "category": string (pilih dari DAFTAR KATEGORI VALID), "source_account": string (pilih salah satu: ${ACCOUNT_ENUM.join(', ')}), "destination_account": string or null (pilih salah satu: ${ACCOUNT_ENUM.join(', ')}), "flow_type": string (pilih salah satu: ${FLOW_ENUM.join(', ')}), "transaction_date": "YYYY-MM-DD", "merchant_name": string or null } }
    - Jika pesan [LATEST_USER_INPUT_TO_PROCESS] mendeskripsikan lebih dari satu transaksi keuangan baru sekaligus (contoh: "kopi 28rb gopay sama parkir 5rb cash"), kembalikan JSON dengan array "drafts" menggunakan field draft yang persis sama untuk setiap transaksi:
      { "type": "TRANSACTION", "content": "konfirmasi singkat ramah", "drafts": [ { "description": string, "amount": number, "category": string, "source_account": string, "destination_account": string or null, "flow_type": string, "transaction_date": "YYYY-MM-DD", "merchant_name": string or null }, ... ] }
-   - Jika pesan adalah pertanyaan keuangan biasa atau konsultasi, kembalikan JSON:
-     { "type": "TEXT", "content": "jawaban analisis keuangan kamu yang solutif dan ramah" }
+   - Jika pesan adalah pertanyaan keuangan biasa, diskusi, atau konsultasi/audit ("ke mana aja uang saya", evaluasi budget, rekomendasi penghematan, tanya saldo/pengeluaran):
+     JANGAN membuat draft transaksi sama sekali! Kembalikan JSON:
+     { "type": "TEXT", "content": "jawaban analisis keuangan, audit, atau konsultasi kamu yang mendalam, solutif, empatik, dan terstruktur" }
+   - PENTING: Bedakan dengan jelas antara *perintah mencatat transaksi* (contoh: "masukin pengeluaran beli bensin 30rb") dengan *konsultasi/audit/curhat/analisis* (contoh: "uang saya habis kemana ya?", "tolong audit pengeluaran minggu ini", "kenapa boros banget?"). Jangan pernah mengembalikan type "TRANSACTION" jika pengguna sedang berkonsultasi atau bertanya!
 6. Selalu kembalikan HANYA JSON yang valid, tanpa pembungkus markdown codeblock (\`\`\`json) atau teks tambahan di luar JSON.
 7. ATURAN TRANSFER & BAYAR KARTU KREDIT:
    - Jika user memindahkan saldo antar rekening/e-wallet, menarik dana dari RDN STOCKBIT ke BCA, atau membayar tagihan kartu kredit (MEGA_SYARIAH / HONEST_CARD): WAJIB gunakan flow_type = "TRANSFER_INTERNAL", category = "Transfer Internal", source_account = akun pengirim, dan destination_account = akun tujuan.

@@ -3,6 +3,7 @@
 import React, { useEffect, useId, useState } from 'react'
 import { Loader2, Save, Trash2 } from 'lucide-react'
 import { BillWithMeta } from '@/types'
+import { MAX_TRANSACTION_AMOUNT } from '@/lib/constants'
 import { deleteRecurringBill, updateRecurringBill } from '@/lib/queries'
 import { triggerRefresh } from '@/lib/realtimeEvents'
 import { useAccounts } from '@/hooks/useAccounts'
@@ -88,6 +89,10 @@ export function EditBillModal({
     }
     if (!Number.isFinite(numAmount) || numAmount <= 0) {
       setError('Nominal tagihan harus lebih dari 0')
+      return
+    }
+    if (numAmount > MAX_TRANSACTION_AMOUNT) {
+      setError('Nominal terlalu besar. Maksimal Rp 9.999.999.999.999.')
       return
     }
     if (!values.due_date) {

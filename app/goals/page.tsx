@@ -1,17 +1,23 @@
 'use client'
 import { useState } from 'react'
-import { motion } from 'framer-motion'
-import { Plus } from 'lucide-react'
+import { motion, AnimatePresence } from 'framer-motion'
+import { Plus, Trash2 } from 'lucide-react'
 import { RealtimeProvider } from '@/components/dashboard/RealtimeProvider'
 import { GoalCard } from '@/components/goals/GoalCard'
 import { AddGoalModal } from '@/components/goals/AddGoalModal'
+import { ErrorBanner } from '@/components/shared/StateFeedback'
+import { showToast } from '@/components/ui/toast'
 import { useGoals } from '@/hooks/useGoals'
 import { updateGoalAmount, deleteGoal } from '@/lib/queries'
 import { triggerRefresh } from '@/lib/realtimeEvents'
+import { Goal } from '@/types'
 
 export default function GoalsPage() {
-  const { goals, loading, refetch } = useGoals()
+  const { goals, loading, error, refetch } = useGoals()
   const [addOpen, setAddOpen] = useState(false)
+  const [editingGoal, setEditingGoal] = useState<Goal | null>(null)
+  const [confirmTarget, setConfirmTarget] = useState<{ id: string; title: string } | null>(null)
+  const [deleting, setDeleting] = useState(false)
 
   const activeGoals = goals.filter(g => !g.is_achieved)
   const achieved   = goals.filter(g =>  g.is_achieved)
@@ -19,30 +25,43 @@ export default function GoalsPage() {
   async function handleUpdateAmount(id: string, amount: number) {
     await updateGoalAmount(id, amount)
     triggerRefresh()
-    refetch()
+    await refetch()
   }
 
-  async function handleDeleteGoal(id: string, title: string) {
-    if (confirm(`Hapus goal "${title}"?`)) {
-      await deleteGoal(id)
+  async function confirmDeleteGoal() {
+    if (!confirmTarget) return
+    setDeleting(true)
+    try {
+      await deleteGoal(confirmTarget.id)
       triggerRefresh()
-      refetch()
+      await refetch()
+      showToast(`Goal "${confirmTarget.title}" dihapus`)
+      setConfirmTarget(null)
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Gagal menghapus goal', 'error')
+    } finally {
+      setDeleting(false)
     }
+  }
+
+  function handleDeleteGoal(id: string, title: string) {
+    setConfirmTarget({ id, title })
   }
 
   return (
     <RealtimeProvider>
       <div className="flex flex-col gap-5 pb-8">
         {/* Header */}
-        <div className="px-5 pt-8 pb-2 flex items-center justify-between">
+        <div className="px-5 pt-8 pb-2 flex items-center justify-between gap-3">
           <div>
             <h1 className="text-slate-900 dark:text-slate-50 text-2xl font-black tracking-tight">Goals</h1>
-            <p className="text-slate-500 dark:text-slate-400 text-sm mt-1">Target & impian finansialmu</p>
+            <p className="text-slate-500 dark:text-slate-400 text-sm mt-1">Target &amp; impian finansialmu</p>
           </div>
           <button
             onClick={() => setAddOpen(true)}
-            className="h-10 w-10 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white dark:bg-emerald-500 dark:hover:bg-emerald-600 dark:text-slate-950 flex items-center justify-center shadow-md hover:shadow-lg transition-all"
+            className="h-10 w-10 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white dark:bg-emerald-500 dark:hover:bg-emerald-600 dark:text-slate-950 flex items-center justify-center shadow-md hover:shadow-lg transition-all flex-shrink-0"
             title="Tambah Goal Baru"
+            aria-label="Tambah Goal Baru"
           >
             <Plus className="h-5 w-5" strokeWidth={2.5} />
           </button>
@@ -59,6 +78,13 @@ export default function GoalsPage() {
             <p className="text-emerald-600 dark:text-emerald-400 font-black text-xl font-mono mt-0.5">{achieved.length}</p>
           </div>
         </div>
+
+        {/* Error state */}
+        {error && (
+          <div className="px-5">
+            <ErrorBanner message={error} onRetry={refetch} />
+          </div>
+        )}
 
         {/* Active goals */}
         <div className="px-5 flex flex-col gap-4">
@@ -79,6 +105,7 @@ export default function GoalsPage() {
                 goal={g}
                 index={i}
                 onUpdateAmount={handleUpdateAmount}
+                onEdit={setEditingGoal}
                 onDelete={handleDeleteGoal}
               />
             ))
@@ -96,6 +123,7 @@ export default function GoalsPage() {
                   goal={g}
                   index={i}
                   onUpdateAmount={handleUpdateAmount}
+                  onEdit={setEditingGoal}
                   onDelete={handleDeleteGoal}
                 />
               ))}
@@ -105,6 +133,65 @@ export default function GoalsPage() {
       </div>
 
       <AddGoalModal open={addOpen} onClose={() => setAddOpen(false)} onCreated={refetch} />
+      <AddGoalModal
+        open={Boolean(editingGoal)}
+        goal={editingGoal}
+        onClose={() => setEditingGoal(null)}
+        onCreated={refetch}
+      />
+
+      {/* Delete confirmation dialog (replaces window.confirm) */}
+      <AnimatePresence>
+        {confirmTarget && (
+          <div className="fixed inset-0 z-[60] flex items-center justify-center p-4">
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              className="absolute inset-0 bg-black/60 backdrop-blur-xs"
+              onClick={() => !deleting && setConfirmTarget(null)}
+            />
+            <motion.div
+              role="alertdialog"
+              aria-modal="true"
+              aria-label="Konfirmasi hapus goal"
+              initial={{ opacity: 0, scale: 0.95, y: 12 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.95, y: 12 }}
+              className="relative w-full max-w-sm bg-white dark:bg-[#111827] rounded-3xl border border-slate-200 dark:border-slate-800 shadow-2xl p-5 space-y-4"
+            >
+              <div className="flex items-start gap-3">
+                <div className="h-10 w-10 rounded-2xl bg-rose-100 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-900/50 flex items-center justify-center flex-shrink-0">
+                  <Trash2 className="h-5 w-5 text-rose-600 dark:text-rose-400" />
+                </div>
+                <div className="min-w-0">
+                  <h3 className="text-base font-bold text-slate-900 dark:text-slate-100">Hapus goal?</h3>
+                  <p className="text-sm font-semibold text-slate-700 dark:text-slate-200 break-words mt-0.5">{confirmTarget.title}</p>
+                </div>
+              </div>
+              <div className="flex items-center justify-end gap-2">
+                <button
+                  type="button"
+                  disabled={deleting}
+                  onClick={() => setConfirmTarget(null)}
+                  className="px-4 py-2.5 rounded-xl text-xs font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors disabled:opacity-50"
+                >
+                  Batal
+                </button>
+                <button
+                  type="button"
+                  disabled={deleting}
+                  onClick={confirmDeleteGoal}
+                  className="flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold shadow-md transition-all active:scale-95 disabled:opacity-50"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                  <span>{deleting ? 'Menghapus...' : 'Ya, Hapus'}</span>
+                </button>
+              </div>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
     </RealtimeProvider>
   )
 }
