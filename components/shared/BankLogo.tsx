@@ -1,7 +1,7 @@
 'use client'
 
 import React, { useState } from 'react'
-import { Banknote, CreditCard, TrendingUp } from 'lucide-react'
+import { Banknote, CreditCard, TrendingUp, Ticket } from 'lucide-react'
 import { cn } from '@/lib/utils'
 
 interface BankLogoProps {
@@ -12,7 +12,7 @@ interface BankLogoProps {
 
 type LogoResolution =
   | { kind: 'image'; src: string }
-  | { kind: 'icon'; variant: 'cash' | 'investment' | 'card' }
+  | { kind: 'icon'; variant: 'cash' | 'investment' | 'card' | 'voucher' }
   | { kind: 'monogram' }
 
 const SIZE_MAP: Record<
@@ -61,6 +61,8 @@ function resolveLogo(name: string): LogoResolution {
   if (norm.includes('STOCKBIT') || norm.includes('RDN') || norm.includes('INVESTASI') || norm.includes('BIBIT')) {
     return { kind: 'icon', variant: 'investment' }
   }
+
+  if (norm.includes('VOUCHER')) return { kind: 'icon', variant: 'voucher' }
 
   if (norm.includes('VISA')) return { kind: 'image', src: '/logos/visa.svg' }
   if (norm.includes('MASTER') || norm.includes('HONEST')) return { kind: 'image', src: '/logos/mastercard.svg' }
@@ -135,12 +137,15 @@ export function BankLogo({ name, className = '', size = 'md' }: BankLogoProps) {
 
   if (resolved.kind === 'icon') {
     const isCard = resolved.variant === 'card'
+    const isVoucher = resolved.variant === 'voucher'
     const Icon =
       resolved.variant === 'cash'
         ? Banknote
         : resolved.variant === 'investment'
           ? TrendingUp
-          : CreditCard
+          : resolved.variant === 'voucher'
+            ? Ticket
+            : CreditCard
 
     return (
       <div
@@ -152,7 +157,9 @@ export function BankLogo({ name, className = '', size = 'md' }: BankLogoProps) {
           sizeToken.box,
           isCard
             ? 'bg-gradient-to-br from-slate-800 to-slate-950 text-slate-200 ring-white/15'
-            : 'bg-emerald-50 text-emerald-700 ring-emerald-600/15 dark:bg-emerald-950/75 dark:text-emerald-300 dark:ring-emerald-400/20',
+            : isVoucher
+              ? 'bg-rose-50 text-rose-600 ring-rose-600/15 dark:bg-rose-950/75 dark:text-rose-300 dark:ring-rose-400/20'
+              : 'bg-emerald-50 text-emerald-700 ring-emerald-600/15 dark:bg-emerald-950/75 dark:text-emerald-300 dark:ring-emerald-400/20',
           className
         )}
       >

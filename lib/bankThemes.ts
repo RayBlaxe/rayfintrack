@@ -7,7 +7,7 @@ export interface BankTheme {
   name: string
   label: string
   shortLabel?: string
-  type: 'BANK' | 'E_WALLET' | 'CASH' | 'CREDIT_CARD' | 'PAYLATER' | 'INVESTMENT'
+  type: 'BANK' | 'E_WALLET' | 'CASH' | 'CREDIT_CARD' | 'PAYLATER' | 'INVESTMENT' | 'VOUCHER' | 'OTHER'
   primaryColor: string
   // Subtle atmospheric card background styling (used by modals & shared surfaces)
   bgClass: string
@@ -106,7 +106,7 @@ export const BANK_PRESETS: Record<string, BankTheme> = {
     name: 'CIMB_OCTO_PAY',
     label: 'CIMB OCTO Pay',
     shortLabel: 'CIMB OCTO',
-    type: 'BANK',
+    type: 'E_WALLET',
     primaryColor: '#C8102E',
     bgClass: 'bg-white dark:bg-[#111827]',
     borderClass: 'border-slate-200/90 dark:border-slate-800 hover:border-red-300/80 dark:hover:border-red-800/70',
@@ -234,6 +234,18 @@ export const BANK_PRESETS: Record<string, BankTheme> = {
     badgeText: 'text-emerald-700 dark:text-emerald-300',
     accentGlow: 'rgba(16, 185, 129, 0.12)',
   },
+  VOUCHER_MAP: {
+    name: 'VOUCHER_MAP',
+    label: 'Voucher MAP',
+    shortLabel: 'Voucher MAP',
+    type: 'VOUCHER',
+    primaryColor: '#E11D48',
+    bgClass: 'bg-white dark:bg-[#111827]',
+    borderClass: 'border-slate-200/90 dark:border-slate-800 hover:border-rose-300/80 dark:hover:border-rose-800/70',
+    badgeBg: 'bg-rose-500/10 dark:bg-rose-400/10',
+    badgeText: 'text-rose-700 dark:text-rose-300',
+    accentGlow: 'rgba(225, 29, 72, 0.12)',
+  },
 }
 
 export function getBankTheme(accountName: string): BankTheme {
@@ -248,7 +260,23 @@ export function getBankTheme(accountName: string): BankTheme {
 
   // Match common Indonesian brand aliases
   if (norm.includes('SEA')) return BANK_PRESETS.SEABANK
-  if (norm.includes('CIMB') || norm.includes('OCTO')) return BANK_PRESETS.CIMB_NIAGA
+  if (norm.includes('OCTO')) return BANK_PRESETS.CIMB_OCTO_PAY
+  if (norm.includes('CIMB')) return BANK_PRESETS.CIMB_NIAGA
+  if (norm.includes('VOUCHER')) return BANK_PRESETS.VOUCHER_MAP
+  if (norm === 'OTHER') {
+    return {
+      name: 'OTHER',
+      label: 'Lainnya',
+      shortLabel: 'Lainnya',
+      type: 'OTHER',
+      primaryColor: '#94A3B8',
+      bgClass: 'bg-white dark:bg-[#111827]',
+      borderClass: 'border-slate-200/90 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700',
+      badgeBg: 'bg-slate-500/10 dark:bg-slate-400/10',
+      badgeText: 'text-slate-700 dark:text-slate-300',
+      accentGlow: 'rgba(100, 116, 139, 0.12)',
+    }
+  }
   if (norm.includes('SYARIAH INDONESIA')) return BANK_PRESETS.BSI
   if (norm.includes('GO-PAY')) return BANK_PRESETS.GOPAY
   if (norm.includes('SHOPEE')) return BANK_PRESETS.SHOPEEPAY
@@ -378,6 +406,10 @@ export function getAccountTypeLabel(type: BankTheme['type']): string {
       return 'Kas Tunai'
     case 'INVESTMENT':
       return 'Investasi'
+    case 'VOUCHER':
+      return 'Voucher'
+    case 'OTHER':
+      return 'Lainnya'
     default:
       return 'Bank'
   }

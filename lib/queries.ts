@@ -5,6 +5,7 @@ import {
   Transaction,
   Goal,
   Asset,
+  AssetType,
   DailyExpenseMap,
   TransactionDraft,
   BillCycle,
@@ -524,7 +525,7 @@ export async function deleteGoal(id: string): Promise<void> {
 
 export async function insertAsset(asset: {
   asset_name: string
-  asset_type: 'LIKUID' | 'TETAP' | 'INVESTASI'
+  asset_type: AssetType
   value: number
   account_id?: string | null
   notes?: string | null

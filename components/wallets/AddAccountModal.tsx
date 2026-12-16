@@ -4,7 +4,7 @@ import React, { useState } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { X, Loader2, Plus, Wallet, CreditCard, Landmark, Coins } from 'lucide-react'
 import { BankLogo } from '@/components/shared/BankLogo'
-import { getBankTheme, BANK_PRESETS } from '@/lib/bankThemes'
+import { getBankTheme, getAccountTypeLabel } from '@/lib/bankThemes'
 import { insertAccount } from '@/lib/queries'
 import { triggerRefresh } from '@/lib/realtimeEvents'
 import { formatRupiah } from '@/lib/formatters'
@@ -24,6 +24,7 @@ const PRESET_OPTIONS = [
   { key: 'SEABANK', label: 'SeaBank', category: 'BANK' },
   { key: 'JAGO', label: 'Bank Jago', category: 'BANK' },
   { key: 'CIMB_NIAGA', label: 'CIMB Niaga', category: 'BANK' },
+  { key: 'CIMB_OCTO_PAY', label: 'CIMB OCTO Pay', category: 'E_WALLET' },
   { key: 'BSI', label: 'BSI Syariah', category: 'BANK' },
   { key: 'GOPAY', label: 'GoPay', category: 'E_WALLET' },
   { key: 'SHOPEEPAY', label: 'ShopeePay', category: 'E_WALLET' },
@@ -31,6 +32,7 @@ const PRESET_OPTIONS = [
   { key: 'DANA', label: 'DANA', category: 'E_WALLET' },
   { key: 'OVO', label: 'OVO', category: 'E_WALLET' },
   { key: 'CASH', label: 'Tunai (Cash)', category: 'CASH' },
+  { key: 'VOUCHER_MAP', label: 'Voucher MAP', category: 'VOUCHER' },
   { key: 'KARTU_KREDIT', label: 'Kartu Kredit', category: 'CREDIT_CARD' },
 ]
 
@@ -138,7 +140,7 @@ export function AddAccountModal({
                 <BankLogo name={effectiveName || 'BCA'} size="md" />
                 <div>
                   <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${theme.badgeBg} ${theme.badgeText}`}>
-                    {theme.type === 'CREDIT_CARD' ? 'KARTU KREDIT' : theme.type === 'PAYLATER' ? 'PAY LATER' : theme.type === 'E_WALLET' ? 'E-WALLET' : theme.type === 'CASH' ? 'KAS TUNAI' : 'REKENING BANK'}
+                    {getAccountTypeLabel(theme.type).toUpperCase()}
                   </span>
                   <p className="text-sm font-bold text-slate-900 dark:text-slate-100 mt-1">
                     {theme.label || effectiveName}

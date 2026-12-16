@@ -4,7 +4,7 @@ import { GEMINI_API_KEY } from '@/lib/supabase/config'
 import { getSupabaseServer } from '@/lib/supabase/server'
 import { sanitizeTransactionDate } from '@/lib/formatters'
 
-const ACCOUNT_ENUM = ['BCA','CIMB_NIAGA','CIMB_OCTO_PAY','SEABANK','SHOPEEPAY','GOPAY','DANA','CASH','MEGA_SYARIAH','HONEST_CARD','STOCKBIT','E-WALLET','OTHER']
+const ACCOUNT_ENUM = ['BCA','CIMB_NIAGA','CIMB_OCTO_PAY','SEABANK','SHOPEEPAY','GOPAY','DANA','CASH','MEGA_SYARIAH','HONEST_CARD','STOCKBIT','VOUCHER_MAP','E-WALLET','OTHER']
 const CATEGORY_ENUM = [
   'Makanan & Minuman','Transportasi','Belanja','Belanja Online','Hiburan','Kesehatan',
   'Pendidikan','Tagihan & Utilitas','Rumah Tangga','Asuransi','Olahraga','Perawatan Diri',

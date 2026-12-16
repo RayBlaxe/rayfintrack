@@ -14,8 +14,9 @@ interface Props {
 }
 
 const ASSET_TYPES: { type: AssetType; label: string; icon: string }[] = [
+  { type: 'SAHAM', label: 'Saham (Portofolio Saham)', icon: '📊' },
+  { type: 'INVESTASI', label: 'Investasi (Reksadana / Kripto / Emas)', icon: '📈' },
   { type: 'LIKUID', label: 'Kas & Rekening Likuid', icon: '💵' },
-  { type: 'INVESTASI', label: 'Investasi (Saham / Reksadana / Emas)', icon: '📈' },
   { type: 'TETAP', label: 'Aset Tetap (Elektronik / Kendaraan / Properti)', icon: '💻' },
 ]
 

@@ -5,10 +5,10 @@ export type AccountName =
   | 'BCA' | 'CIMB_NIAGA' | 'CIMB_OCTO_PAY' | 'SEABANK'
   | 'SHOPEEPAY' | 'SPAYLATER' | 'GOPAY' | 'DANA' | 'CASH'
   | 'MEGA_SYARIAH' | 'HONEST_CARD' | 'STOCKBIT'
-  | 'E-WALLET' | 'OTHER'
+  | 'VOUCHER_MAP' | 'E-WALLET' | 'OTHER'
 
 export type GoalCategory = 'EMERGENCY' | 'ASSET' | 'DREAM' | 'EDUCATION' | 'TRAVEL' | 'OTHER'
-export type AssetType = 'LIKUID' | 'TETAP' | 'INVESTASI'
+export type AssetType = 'LIKUID' | 'TETAP' | 'INVESTASI' | 'SAHAM'
 export type AssetStatus = 'AKTIF' | 'TERJUAL' | 'DILIKUIDASI'
 
 export interface Profile {

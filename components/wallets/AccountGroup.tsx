@@ -15,15 +15,17 @@ import {
   isDebtAccountType,
   getBrandEdgeBackground,
   getBrandWashBackground,
+  type BankTheme,
 } from '@/lib/bankThemes'
-import { formatRupiah } from '@/lib/formatters'
+import { formatRupiah, formatRupiahCompact } from '@/lib/formatters'
 import { cn } from '@/lib/utils'
 import { Plus, SlidersHorizontal } from 'lucide-react'
 
 interface Props {
   title: string
   accounts: Account[]
-  showCC?: boolean
+  /** Only accounts whose resolved wallet type is in this list are rendered. */
+  types: BankTheme['type'][]
   onSelectAccount?: (account: Account) => void
   onAddAccount?: () => void
 }
@@ -215,15 +217,15 @@ function AccountCard({
 export function AccountGroup({
   title,
   accounts,
-  showCC = false,
+  types,
   onSelectAccount,
   onAddAccount,
 }: Props) {
-  const filtered = showCC
-    ? accounts.filter((a) => isDebtAccountType(getBankTheme(a.account_name).type))
-    : accounts.filter((a) => !isDebtAccountType(getBankTheme(a.account_name).type))
+  const filtered = accounts.filter((a) => types.includes(getBankTheme(a.account_name).type))
 
   if (filtered.length === 0) return null
+
+  const totalBalance = filtered.reduce((sum, a) => sum + Number(a.current_balance || 0), 0)
 
   return (
     <section className="bg-white dark:bg-[#111827] rounded-3xl border border-slate-200/90 dark:border-slate-800/90 shadow-[0_1px_3px_rgba(15,23,42,0.04)] dark:shadow-none overflow-hidden transition-colors">
@@ -232,6 +234,16 @@ export function AccountGroup({
         <div className="flex items-center gap-2 shrink-0">
           <span className="text-[11px] font-semibold font-mono tabular-nums text-slate-500 dark:text-slate-400">
             {filtered.length} Akun
+          </span>
+          <span
+            className={cn(
+              'text-[11px] font-bold font-mono tabular-nums',
+              totalBalance < 0
+                ? 'text-rose-600 dark:text-rose-400'
+                : 'text-slate-700 dark:text-slate-200'
+            )}
+          >
+            {formatRupiahCompact(totalBalance)}
           </span>
           {onAddAccount && (
             <button

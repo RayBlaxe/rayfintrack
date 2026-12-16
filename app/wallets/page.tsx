@@ -9,7 +9,8 @@ import { useAccounts } from '@/hooks/useAccounts'
 import { useAssets } from '@/hooks/useAssets'
 import { useHistoricalMonthlyExpense } from '@/hooks/useHistoricalMonthlyExpense'
 import { ErrorBanner, WalletsSkeleton } from '@/components/shared/StateFeedback'
-import { ASSET_TYPE_LABELS, ASSET_TYPE_COLORS } from '@/lib/constants'
+import { ASSET_TYPE_LABELS, ASSET_TYPE_COLORS, ASSET_TYPE_ORDER } from '@/lib/constants'
+import { getBankTheme, type BankTheme } from '@/lib/bankThemes'
 import { formatRupiah, formatRupiahCompact } from '@/lib/formatters'
 import { Plus, Trash2, Pencil, Handshake, AlertCircle } from 'lucide-react'
 import { AddAssetModal } from '@/components/wallets/AddAssetModal'
@@ -31,6 +32,19 @@ const TABS: { key: Tab; label: string }[] = [
   { key: 'debt',   label: 'Utang & Kewajiban' },
 ]
 
+/** Wallet sections grouped by instrument type, in display order. */
+const LIQUID_GROUPS: { key: string; title: string; types: BankTheme['type'][] }[] = [
+  { key: 'bank',    title: '🏦 Bank',    types: ['BANK'] },
+  { key: 'ewallet', title: '📱 E-Wallet', types: ['E_WALLET'] },
+  { key: 'cash',    title: '💵 Tunai',    types: ['CASH'] },
+  { key: 'voucher', title: '🎟️ Voucher',  types: ['VOUCHER'] },
+  { key: 'other',   title: '📦 Lainnya',  types: ['OTHER'] },
+]
+
+const LIQUID_TYPES: BankTheme['type'][] = ['BANK', 'E_WALLET', 'CASH', 'VOUCHER', 'OTHER']
+const INVESTMENT_TYPES: BankTheme['type'][] = ['INVESTMENT']
+const DEBT_TYPES: BankTheme['type'][] = ['CREDIT_CARD', 'PAYLATER']
+
 export default function WalletsPage() {
   const [tab, setTab] = useState<Tab>('all')
   const [assetModalOpen, setAssetModalOpen] = useState(false)
@@ -44,6 +58,11 @@ export default function WalletsPage() {
   const { avgMonthlyExpense: historicalAvgExpense, hasHistory: hasExpenseHistory } =
     useHistoricalMonthlyExpense(3)
 
+  const liquidAccounts = useMemo(
+    () => accounts.filter((a) => LIQUID_TYPES.includes(getBankTheme(a.account_name).type)),
+    [accounts]
+  )
+
   const assetsByType = useMemo(() => {
     const map: Record<string, typeof assets> = {}
     for (const a of assets) {
@@ -52,6 +71,12 @@ export default function WalletsPage() {
     }
     return map
   }, [assets])
+
+  const orderedAssetTypes = useMemo(() => {
+    const known = ASSET_TYPE_ORDER.filter((type) => (assetsByType[type]?.length ?? 0) > 0)
+    const extra = Object.keys(assetsByType).filter((type) => !ASSET_TYPE_ORDER.includes(type))
+    return [...known, ...extra]
+  }, [assetsByType])
 
   async function handleDeleteAsset(id: string, name: string) {
     if (confirm(`Hapus aset "${name}"?`)) {
@@ -132,29 +157,34 @@ export default function WalletsPage() {
 
         {/* Account groups */}
         <div className="px-5 flex flex-col gap-4">
-          {!accLoading && (tab === 'all' || tab === 'liquid') && (accounts.length > 0 ? (
-            <AccountGroup
-              title="💵 Saldo & Tabungan"
-              accounts={accounts}
-              showCC={false}
-              onSelectAccount={setEditingAccount}
-            />
-          ) : (
-            <div className="bg-white dark:bg-[#111827] rounded-3xl border border-dashed border-slate-300 dark:border-slate-700 p-8 text-center shadow-sm dark:shadow-none">
-              <p className="text-4xl mb-3">👛</p>
-              <p className="text-slate-700 dark:text-slate-300 text-sm font-bold">Belum ada rekening atau dompet.</p>
-              <p className="text-slate-500 dark:text-slate-400 text-xs mt-1 mb-4">
-                Tambahkan dompet pertama supaya kamu bisa mencatat transaksi dan memantau saldo.
-              </p>
-              <button
-                onClick={() => setAddAccountOpen(true)}
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white dark:bg-emerald-500 dark:hover:bg-emerald-600 dark:text-slate-950 text-xs font-bold shadow transition-all"
-              >
-                <Plus className="h-4 w-4" />
-                Tambah Rekening Pertama
-              </button>
-            </div>
-          ))}
+          {!accLoading && (tab === 'all' || tab === 'liquid') && (
+            liquidAccounts.length > 0 ? (
+              LIQUID_GROUPS.map((group) => (
+                <AccountGroup
+                  key={group.key}
+                  title={group.title}
+                  accounts={accounts}
+                  types={group.types}
+                  onSelectAccount={setEditingAccount}
+                />
+              ))
+            ) : (
+              <div className="bg-white dark:bg-[#111827] rounded-3xl border border-dashed border-slate-300 dark:border-slate-700 p-8 text-center shadow-sm dark:shadow-none">
+                <p className="text-4xl mb-3">👛</p>
+                <p className="text-slate-700 dark:text-slate-300 text-sm font-bold">Belum ada rekening atau dompet.</p>
+                <p className="text-slate-500 dark:text-slate-400 text-xs mt-1 mb-4">
+                  Tambahkan dompet pertama supaya kamu bisa mencatat transaksi dan memantau saldo.
+                </p>
+                <button
+                  onClick={() => setAddAccountOpen(true)}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white dark:bg-emerald-500 dark:hover:bg-emerald-600 dark:text-slate-950 text-xs font-bold shadow transition-all"
+                >
+                  <Plus className="h-4 w-4" />
+                  Tambah Rekening Pertama
+                </button>
+              </div>
+            )
+          )}
 
           {(tab === 'all' || tab === 'debt') && (
             <>
@@ -162,16 +192,28 @@ export default function WalletsPage() {
               <PersonalLiabilitiesCard accounts={accounts} onRefreshAccounts={refetchAccounts} />
 
               <AccountGroup
-                title="💳 Kartu Kredit & Cicilan"
+                title="💳 Kartu Kredit & PayLater"
                 accounts={accounts}
-                showCC={true}
+                types={DEBT_TYPES}
                 onSelectAccount={setEditingAccount}
               />
             </>
           )}
 
+          {/* Investment wallet accounts (RDN) live under Aset */}
+          {!accLoading && (tab === 'all' || tab === 'asset') && (
+            <AccountGroup
+              title="📈 Investasi (RDN)"
+              accounts={accounts}
+              types={INVESTMENT_TYPES}
+              onSelectAccount={setEditingAccount}
+            />
+          )}
+
           {/* Assets */}
-          {(tab === 'all' || tab === 'asset') && Object.entries(assetsByType).map(([type, items]) => (
+          {(tab === 'all' || tab === 'asset') && orderedAssetTypes.map((type) => {
+            const items = assetsByType[type]
+            return (
             <div key={type} className="bg-white dark:bg-[#111827] rounded-3xl border border-slate-200 dark:border-slate-800 shadow-sm dark:shadow-none overflow-hidden">
               <div className="px-5 py-4 border-b border-slate-100 dark:border-slate-800/80 flex items-center justify-between">
                 <div className="flex items-center gap-2">
@@ -221,7 +263,8 @@ export default function WalletsPage() {
                 ))}
               </div>
             </div>
-          ))}
+            )
+          })}
 
           {assets.length === 0 && (tab === 'all' || tab === 'asset') && (
             <div className="bg-white dark:bg-[#111827] rounded-3xl border border-dashed border-slate-300 dark:border-slate-700 p-8 text-center shadow-sm dark:shadow-none">

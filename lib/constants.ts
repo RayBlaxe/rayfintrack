@@ -14,6 +14,7 @@ export const ACCOUNT_LABELS: Record<string, string> = {
   MEGA_SYARIAH: 'Kartu Kredit (Mega)',
   HONEST_CARD: 'Kartu Kredit (Honest)',
   STOCKBIT: 'RDN Investasi',
+  VOUCHER_MAP: 'Voucher MAP',
   'E-WALLET': 'E-Wallet',
   OTHER: 'Lainnya',
 }
@@ -31,6 +32,7 @@ export const ACCOUNT_LOGOS: Record<string, string> = {
   MEGA_SYARIAH: '💜',
   HONEST_CARD: '🍎',
   STOCKBIT: '📈',
+  VOUCHER_MAP: '🎟️',
   'E-WALLET': '📱',
   OTHER: '🏛️',
 }
@@ -48,6 +50,7 @@ export const ACCOUNT_COLORS: Record<string, string> = {
   MEGA_SYARIAH: '#9333EA',
   HONEST_CARD: '#E11D48',
   STOCKBIT: '#10B981',
+  VOUCHER_MAP: '#E11D48',
   'E-WALLET': '#f59e0b',
   OTHER: '#94A3B8',
 }
@@ -182,15 +185,20 @@ export const GOAL_CATEGORY_LABELS: Record<string, string> = {
 // ── Asset types ───────────────────────────────────────────────────────────────
 export const ASSET_TYPE_LABELS: Record<string, string> = {
   LIKUID: '💵 Likuid (Kas / Rekening)',
-  INVESTASI: '📈 Investasi (Saham / Reksadana / Kripto / Emas)',
+  SAHAM: '📊 Saham (Portofolio Saham)',
+  INVESTASI: '📈 Investasi (Reksadana / Kripto / Emas)',
   TETAP: '🏠 Aset Tetap (Kendaraan / Properti / Elektronik)',
 }
 
 export const ASSET_TYPE_COLORS: Record<string, string> = {
   LIKUID: '#4ECDC4',
+  SAHAM: '#8B5CF6',
   INVESTASI: '#CCFF00',
   TETAP: '#FF8C00',
 }
+
+/** Display order for asset sections on the Wallets page. */
+export const ASSET_TYPE_ORDER: string[] = ['SAHAM', 'INVESTASI', 'LIKUID', 'TETAP']
 
 // ── Dashboard menu grid items ─────────────────────────────────────────────────
 export const MENU_ITEMS: { icon: string; label: string; href: string }[] = [

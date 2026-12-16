@@ -127,7 +127,8 @@ export function EditAssetModal({ asset, open, onClose, onSaved }: Props) {
                   onChange={e => setAssetType(e.target.value as AssetType)}
                   className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 text-sm focus:outline-none focus:border-emerald-500"
                 >
-                  <option value="INVESTASI">Investasi (Saham/Kripto)</option>
+                  <option value="SAHAM">Saham (Portofolio Saham)</option>
+                  <option value="INVESTASI">Investasi (Reksadana/Kripto/Emas)</option>
                   <option value="TETAP">Aset Tetap (Gadget/Barang)</option>
                   <option value="LIKUID">Kas / Deposito</option>
                 </select>
