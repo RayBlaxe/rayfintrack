@@ -10,56 +10,48 @@ import { PieChart, Plus, Copy, Loader2 } from 'lucide-react'
 
 interface Props {
   budgets: BudgetWithSpending[]
-  loading?: boolean
-  onAddBudget?: () => void
-  onSelectBudget?: (budget: BudgetWithSpending) => void
-  onCopyPreviousMonth?: () => void
-  copyingPreviousMonth?: boolean
-  copyFeedback?: { type: 'info' | 'success' | 'error'; message: string } | null
+  loading: boolean
+  emojiMap: Record<string, string>
+  onAddBudget: () => void
+  onSelectBudget: (budget: BudgetWithSpending) => void
+  onCopyPreviousMonth: () => void
+  copyingPreviousMonth: boolean
+  copyFeedback: { type: 'info' | 'success' | 'error'; message: string } | null
 }
 
 export function BudgetProgressList({
   budgets,
   loading,
+  emojiMap,
   onAddBudget,
   onSelectBudget,
   onCopyPreviousMonth,
-  copyingPreviousMonth = false,
-  copyFeedback = null,
+  copyingPreviousMonth,
+  copyFeedback,
 }: Props) {
   return (
     <section aria-labelledby="budget-list-title" className="overflow-hidden rounded-xl border border-border bg-card">
       <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-4 md:px-5">
         <h2 id="budget-list-title" className="text-base font-semibold text-foreground">
-          Anggaran per kategori{' '}
+          Per kategori{' '}
           {!loading && (
             <span className="text-sm font-normal tabular-nums text-muted-foreground">{budgets.length}</span>
           )}
         </h2>
-        <div className="flex items-center gap-2">
-          {onCopyPreviousMonth && (
-            <Button
-              type="button"
-              variant="outline"
-              disabled={copyingPreviousMonth}
-              onClick={onCopyPreviousMonth}
-              className="h-11 rounded-lg px-3 shadow-none md:h-9"
-            >
-              {copyingPreviousMonth ? (
-                <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-              ) : (
-                <Copy className="h-4 w-4" aria-hidden="true" />
-              )}
-              Salin bulan lalu
-            </Button>
+        <Button
+          type="button"
+          variant="outline"
+          disabled={copyingPreviousMonth || loading}
+          onClick={onCopyPreviousMonth}
+          className="h-11 rounded-lg px-3 shadow-none md:h-9"
+        >
+          {copyingPreviousMonth ? (
+            <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+          ) : (
+            <Copy className="h-4 w-4" aria-hidden="true" />
           )}
-          {onAddBudget && (
-            <Button type="button" onClick={onAddBudget} className="h-11 rounded-lg px-3 shadow-none md:h-9">
-              <Plus className="h-4 w-4" aria-hidden="true" />
-              Tambah
-            </Button>
-          )}
-        </div>
+          Salin bulan lalu
+        </Button>
       </div>
 
       {copyFeedback && (
@@ -78,32 +70,43 @@ export function BudgetProgressList({
         </p>
       )}
 
-      <div className="divide-y divide-border border-t border-border">
+      <div className="border-t border-border">
         {loading ? (
-          [1, 2, 3].map((i) => (
-            <div key={i} className="space-y-2 px-4 py-4 md:px-5">
-              <div className="flex justify-between">
-                <Skeleton className="h-4 w-32" />
-                <Skeleton className="h-4 w-24" />
+          <div className="divide-y divide-border" aria-busy="true" aria-label="Memuat anggaran">
+            {[1, 2, 3].map((i) => (
+              <div key={i} className="space-y-2 px-4 py-4 md:px-5">
+                <div className="flex justify-between">
+                  <Skeleton className="h-4 w-32" />
+                  <Skeleton className="h-4 w-28" />
+                </div>
+                <Skeleton className="h-1.5 w-full" />
+                <Skeleton className="h-3 w-40" />
               </div>
-              <Skeleton className="h-1.5 w-full" />
-              <Skeleton className="h-3 w-20" />
-            </div>
-          ))
+            ))}
+          </div>
         ) : budgets.length === 0 ? (
           <EmptyState
             icon={PieChart}
             title="Belum ada anggaran bulan ini"
-            description="Tentukan batas belanja per kategori untuk mengontrol keuanganmu."
+            description="Tentukan batas belanja per kategori, atau salin dari bulan lalu."
+            action={
+              <Button type="button" onClick={onAddBudget} className="h-11 rounded-lg shadow-none md:h-10">
+                <Plus className="h-4 w-4" aria-hidden="true" />
+                Tambah anggaran
+              </Button>
+            }
           />
         ) : (
-          budgets.map((b) => (
-            <BudgetProgressItem
-              key={b.id}
-              budget={b}
-              onClick={onSelectBudget ? () => onSelectBudget(b) : undefined}
-            />
-          ))
+          <ul className="divide-y divide-border">
+            {budgets.map((b) => (
+              <BudgetProgressItem
+                key={b.id}
+                budget={b}
+                emoji={emojiMap[b.category] ?? '📦'}
+                onClick={() => onSelectBudget(b)}
+              />
+            ))}
+          </ul>
         )}
       </div>
     </section>

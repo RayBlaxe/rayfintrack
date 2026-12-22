@@ -7,6 +7,9 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Meter } from '@/components/shared/Meter'
 import { cn } from '@/lib/utils'
 
+/** Element id of the card; the profile page links to it on the dashboard. */
+export const HEALTH_SCORE_ANCHOR = 'skor-kesehatan'
+
 interface Props {
   /** Output of computeFinancialHealthScore. */
   result: HealthScoreResult
@@ -75,6 +78,16 @@ function getTone(score: number, noData: boolean): { text: string; stroke: string
   return { text: 'text-expense', stroke: 'stroke-expense' }
 }
 
+/** The score's label in sentence case and its text color, for places that only show the outcome. */
+export function getHealthLabel({ score, label }: HealthScoreResult): { text: string; className: string; noData: boolean } {
+  const noData = score === 0 && label === 'BELUM ADA DATA'
+  return {
+    text: label.charAt(0) + label.slice(1).toLowerCase(),
+    className: getTone(score, noData).text,
+    noData,
+  }
+}
+
 function getAdvice(score: number, noData: boolean): string {
   if (noData) return 'Catat transaksi atau anggaran pertamamu untuk mulai menghitung skor kesehatan finansial.'
   if (score >= 80) return 'Keuanganmu sangat sehat. Pertahankan disiplin alokasi ini.'
@@ -85,14 +98,15 @@ function getAdvice(score: number, noData: boolean): string {
 
 export function HealthScore({ result }: Props) {
   const [showFormula, setShowFormula] = useState(false)
-  const { score, label, breakdown } = result
-  const noData = score === 0 && label === 'BELUM ADA DATA'
-  const tone = getTone(score, noData)
+  const { score, breakdown } = result
+  const health = getHealthLabel(result)
+  const tone = getTone(score, health.noData)
 
   return (
     <section
+      id={HEALTH_SCORE_ANCHOR}
       aria-labelledby="health-title"
-      className="rounded-xl border border-border bg-card p-4 md:p-5"
+      className="scroll-mt-6 rounded-xl border border-border bg-card p-4 md:p-5"
     >
       <div className="mb-4 flex items-center justify-between gap-3">
         <h2 id="health-title" className="text-base font-semibold text-foreground">
@@ -143,10 +157,8 @@ export function HealthScore({ result }: Props) {
             </p>
           </div>
           <div className="min-w-0">
-            <p className={cn('text-sm font-semibold', tone.text)}>
-              {label.charAt(0) + label.slice(1).toLowerCase()}
-            </p>
-            <p className="mt-1 text-sm text-muted-foreground">{getAdvice(score, noData)}</p>
+            <p className={cn('text-sm font-semibold', health.className)}>{health.text}</p>
+            <p className="mt-1 text-sm text-muted-foreground">{getAdvice(score, health.noData)}</p>
           </div>
         </div>
 

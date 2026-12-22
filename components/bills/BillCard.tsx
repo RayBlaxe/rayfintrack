@@ -1,6 +1,6 @@
 'use client'
 
-import { CheckCheck, Loader2, Pencil, Trash2 } from 'lucide-react'
+import { CheckCheck, Pencil, Trash2 } from 'lucide-react'
 import { BillWithMeta } from '@/types'
 import { ACCOUNT_LABELS, BILL_CYCLE_LABELS, BILL_TYPE_META } from '@/lib/constants'
 import { formatDateShort, formatRupiah } from '@/lib/formatters'
@@ -10,48 +10,26 @@ import { ProviderLogo } from './ProviderLogo'
 
 interface BillCardProps {
   bill: BillWithMeta
-  onPay?: (bill: BillWithMeta) => void
-  onEdit?: (bill: BillWithMeta) => void
-  onDelete?: (bill: BillWithMeta) => void
-  deleting?: boolean
+  onPay: (bill: BillWithMeta) => void
+  onEdit: (bill: BillWithMeta) => void
+  onDelete: (bill: BillWithMeta) => void
 }
 
-export function getDueBadgeMeta(bill: BillWithMeta): { label: string; className: string } {
-  if (bill.status === 'PAUSED') {
-    return { label: 'Dijeda', className: 'bg-surface-2 text-muted-foreground ring-border font-medium' }
-  }
-
-  if (bill.status === 'DONE') {
-    return { label: 'Selesai', className: 'bg-income/10 text-income ring-income/25 font-medium' }
-  }
-
+/** What stands out about a bill right now; null when its due date says enough. */
+export function getDueStatus(bill: BillWithMeta): { label: string; className: string } | null {
+  if (bill.status === 'PAUSED') return { label: 'Dijeda', className: 'text-muted-foreground' }
+  if (bill.status === 'DONE') return { label: 'Selesai', className: 'text-income' }
   if (bill.daysUntilDue < 0) {
-    return {
-      label: `Terlambat ${Math.abs(bill.daysUntilDue)} hari`,
-      className: 'bg-expense/10 text-expense ring-expense/30 font-semibold',
-    }
+    return { label: `Terlambat ${Math.abs(bill.daysUntilDue)} hari`, className: 'text-expense' }
   }
-
-  if (bill.daysUntilDue === 0) {
-    return { label: 'Hari ini', className: 'bg-warning/15 text-warning ring-warning/40 font-semibold' }
-  }
-
-  if (bill.daysUntilDue <= 7) {
-    return {
-      label: `${bill.daysUntilDue} hari lagi`,
-      className: 'bg-warning/10 text-warning ring-warning/25 font-medium',
-    }
-  }
-
-  return {
-    label: formatDateShort(bill.due_date.slice(0, 10)),
-    className: 'bg-surface-2 text-muted-foreground ring-border font-medium',
-  }
+  if (bill.daysUntilDue === 0) return { label: 'Hari ini', className: 'text-warning' }
+  if (bill.daysUntilDue <= 7) return { label: `${bill.daysUntilDue} hari lagi`, className: 'text-warning' }
+  return null
 }
 
-/** One bill as a list row. The surrounding card and dividers belong to the list. */
-export function BillCard({ bill, onPay, onEdit, onDelete, deleting = false }: BillCardProps) {
-  const dueBadge = getDueBadgeMeta(bill)
+/** One bill as a list row. Render inside a <ul>. */
+export function BillCard({ bill, onPay, onEdit, onDelete }: BillCardProps) {
+  const dueStatus = getDueStatus(bill)
   const accountLabel = bill.source_account
     ? ACCOUNT_LABELS[bill.source_account] ?? bill.source_account
     : null
@@ -65,12 +43,12 @@ export function BillCard({ bill, onPay, onEdit, onDelete, deleting = false }: Bi
     .join(' · ')
 
   return (
-    <div className="flex flex-col gap-3 px-4 py-4 md:flex-row md:items-center md:px-5">
+    <li className="flex flex-col gap-3 px-4 py-4 md:flex-row md:items-center md:gap-6 md:px-5">
       <div className="flex min-w-0 flex-1 items-center gap-3">
         <ProviderLogo provider={bill.provider} label={bill.name} size="md" />
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2">
-            <p className="truncate text-sm font-semibold text-foreground">{bill.name}</p>
+            <h3 className="truncate text-sm font-semibold text-foreground">{bill.name}</h3>
             {bill.autopay && (
               <span className="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-income">
                 <CheckCheck className="h-3.5 w-3.5" aria-hidden="true" />
@@ -80,62 +58,51 @@ export function BillCard({ bill, onPay, onEdit, onDelete, deleting = false }: Bi
           </div>
           <p className="mt-0.5 truncate text-xs text-muted-foreground">{details}</p>
         </div>
-
-        <div className="shrink-0 text-right">
-          <p className="whitespace-nowrap text-sm font-semibold tabular-nums text-foreground">
-            {formatRupiah(bill.amount)}
-          </p>
-          <span
-            className={cn(
-              'mt-1 inline-flex items-center whitespace-nowrap rounded-full px-2 py-0.5 text-xs ring-1 ring-inset',
-              dueBadge.className
-            )}
-          >
-            {dueBadge.label}
-          </span>
-        </div>
+        <p className="shrink-0 whitespace-nowrap text-sm font-semibold tabular-nums text-foreground">
+          {formatRupiah(bill.amount)}
+        </p>
       </div>
 
-      {/* Always visible: hover-only actions can't be discovered or reached by touch */}
-      <div className="flex shrink-0 items-center justify-end gap-1 md:w-44">
-        {onPay && bill.status !== 'DONE' && (
-          <Button
-            type="button"
-            onClick={() => onPay(bill)}
-            disabled={deleting}
-            aria-label={`Bayar ${bill.name}`}
-            className="h-11 flex-1 rounded-lg px-4 shadow-none md:h-9 md:flex-none"
-          >
-            Bayar
-          </Button>
-        )}
-        {onEdit && (
+      <div className="flex shrink-0 items-center justify-between gap-3">
+        <div className="min-w-0 text-xs tabular-nums md:w-32">
+          {dueStatus && <p className={cn('truncate font-semibold', dueStatus.className)}>{dueStatus.label}</p>}
+          {bill.status !== 'DONE' && (
+            <p className="truncate text-muted-foreground">
+              Jatuh tempo {formatDateShort(bill.due_date.slice(0, 10))}
+            </p>
+          )}
+        </div>
+
+        {/* Always visible: hover-only actions can't be discovered or reached by touch */}
+        <div className="flex shrink-0 items-center justify-end gap-1 md:w-44">
+          {bill.status !== 'DONE' && (
+            <Button
+              type="button"
+              onClick={() => onPay(bill)}
+              aria-label={`Bayar ${bill.name}`}
+              className="h-11 rounded-lg px-4 shadow-none md:h-9"
+            >
+              Bayar
+            </Button>
+          )}
           <button
             type="button"
             onClick={() => onEdit(bill)}
-            disabled={deleting}
             aria-label={`Edit ${bill.name}`}
-            className="flex h-11 w-11 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-surface-2 hover:text-foreground disabled:opacity-50 md:h-9 md:w-9"
+            className="flex h-11 w-11 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-surface-2 hover:text-foreground md:h-9 md:w-9"
           >
             <Pencil className="h-4 w-4" aria-hidden="true" />
           </button>
-        )}
-        {onDelete && (
           <button
             type="button"
             onClick={() => onDelete(bill)}
-            disabled={deleting}
             aria-label={`Hapus ${bill.name}`}
-            className="flex h-11 w-11 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-expense/10 hover:text-expense disabled:opacity-50 md:h-9 md:w-9"
+            className="flex h-11 w-11 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-expense/10 hover:text-expense md:h-9 md:w-9"
           >
-            {deleting ? (
-              <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-            ) : (
-              <Trash2 className="h-4 w-4" aria-hidden="true" />
-            )}
+            <Trash2 className="h-4 w-4" aria-hidden="true" />
           </button>
-        )}
+        </div>
       </div>
-    </div>
+    </li>
   )
 }

@@ -243,55 +243,47 @@ export function billDefaultTransactionCategory(billType: BillType): string {
 
 export const BILL_TYPE_META: Record<
   BillType,
-  { label: string; icon: string; color: string; tint: string }
+  { label: string; icon: string; color: string }
 > = {
   UTILITY: {
     label: 'Tagihan Rutin',
     icon: '⚡',
     color: '#F59E0B',
-    tint: 'bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-500/25',
   },
   TELECOM: {
     label: 'Telekomunikasi',
     icon: '📶',
     color: '#0EA5E9',
-    tint: 'bg-sky-500/10 text-sky-700 dark:text-sky-300 border-sky-500/25',
   },
   SUBSCRIPTION: {
     label: 'Langganan',
     icon: '🎬',
     color: '#8B5CF6',
-    tint: 'bg-violet-500/10 text-violet-700 dark:text-violet-300 border-violet-500/25',
   },
   CREDIT_CARD: {
     label: 'Kartu Kredit',
     icon: '💳',
     color: '#E11D48',
-    tint: 'bg-rose-500/10 text-rose-700 dark:text-rose-300 border-rose-500/25',
   },
   PAY_LATER: {
     label: 'Pay Later',
     icon: '🛍️',
     color: '#EA580C',
-    tint: 'bg-orange-500/10 text-orange-700 dark:text-orange-300 border-orange-500/25',
   },
   INSURANCE: {
     label: 'Asuransi',
     icon: '🛡️',
     color: '#10B981',
-    tint: 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/25',
   },
   LOAN: {
     label: 'Pinjaman',
     icon: '🏦',
     color: '#6366F1',
-    tint: 'bg-indigo-500/10 text-indigo-700 dark:text-indigo-300 border-indigo-500/25',
   },
   OTHER: {
     label: 'Lainnya',
     icon: '📦',
     color: '#64748B',
-    tint: 'bg-slate-500/10 text-slate-700 dark:text-slate-300 border-slate-500/25',
   },
 }
 

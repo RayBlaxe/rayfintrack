@@ -4,7 +4,8 @@ import React, { useState } from 'react'
 import { Loader2 } from 'lucide-react'
 import { insertBudget } from '@/lib/queries'
 import { triggerRefresh } from '@/lib/realtimeEvents'
-import { formatRupiahCompact } from '@/lib/formatters'
+import { friendlyTransactionError } from '@/lib/errorMessages'
+import { formatRupiah, formatRupiahCompact } from '@/lib/formatters'
 import { useCategories } from '@/hooks/useCategories'
 import { FIELD_CLASS, FormDialog, FormError, FormField } from '@/components/shared/FormDialog'
 import { Button } from '@/components/ui/button'
@@ -14,6 +15,8 @@ interface Props {
   open: boolean
   onClose: () => void
   monthYear: string
+  /** The month as shown to the user, e.g. "Desember 2026". */
+  monthLabel: string
   existingCategories: string[]
   onCreated: () => void
 }
@@ -22,6 +25,7 @@ export function AddBudgetModal({
   open,
   onClose,
   monthYear,
+  monthLabel,
   existingCategories,
   onCreated,
 }: Props) {
@@ -56,7 +60,7 @@ export function AddBudgetModal({
       return
     }
     if (isNaN(numLimit) || numLimit <= 0) {
-      setError('Nominal pagu anggaran harus lebih dari 0')
+      setError('Limit anggaran harus lebih dari 0')
       return
     }
 
@@ -71,8 +75,8 @@ export function AddBudgetModal({
       triggerRefresh()
       onCreated()
       onClose()
-    } catch (err: any) {
-      setError(err?.message || 'Gagal menambahkan anggaran kategori')
+    } catch (err) {
+      setError(friendlyTransactionError(err, 'Gagal menambahkan anggaran kategori'))
     } finally {
       setLoading(false)
     }
@@ -84,7 +88,7 @@ export function AddBudgetModal({
       onClose={onClose}
       busy={loading}
       title="Tambah anggaran"
-      description={`Bulan ${monthYear}`}
+      description={`Batas belanja satu kategori untuk ${monthLabel}`}
     >
       <form onSubmit={handleSubmit} className="space-y-4">
         {availableCategories.length === 0 ? (
@@ -128,6 +132,7 @@ export function AddBudgetModal({
                 type="button"
                 variant="outline"
                 onClick={() => setLimitAmount(String(amt))}
+                aria-label={`Atur ke ${formatRupiah(amt)}`}
                 className="h-11 rounded-lg px-3 tabular-nums shadow-none md:h-9"
               >
                 {formatRupiahCompact(amt)}
@@ -141,7 +146,7 @@ export function AddBudgetModal({
         <Button
           type="submit"
           disabled={loading || availableCategories.length === 0}
-          className="h-11 w-full shadow-none"
+          className="h-11 w-full rounded-lg shadow-none"
         >
           {loading && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
           {loading ? 'Menyimpan...' : 'Simpan anggaran'}

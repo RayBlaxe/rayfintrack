@@ -10,14 +10,13 @@ import { triggerRefresh } from '@/lib/realtimeEvents'
 import { isCategoryAllowedForFlow } from '@/lib/categoryBuckets'
 import { useCategories } from '@/hooks/useCategories'
 import { useAccounts } from '@/hooks/useAccounts'
+import { FIELD_CLASS, FormError, FormField } from '@/components/shared/FormDialog'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { ErrorBanner } from '@/components/shared/StateFeedback'
 import { Button } from '@/components/ui/button'
-
-const LABEL_CLASS = 'mb-1.5 block text-sm font-medium text-foreground'
-/** Text size and horizontal padding are set per field. */
-const FIELD_CLASS =
-  'h-11 w-full rounded-lg border border-input bg-card pr-3 text-foreground placeholder:text-muted-foreground disabled:opacity-60'
+import { friendlyTransactionError } from '@/lib/errorMessages'
+import { extractDigits, formatAmountInput } from '@/lib/formatters'
+import { cn } from '@/lib/utils'
 
 const CONFIDENCE_META: Record<string, { label: string; className: string }> = {
   HIGH: { label: 'Keyakinan tinggi', className: 'text-income' },
@@ -27,11 +26,6 @@ const CONFIDENCE_META: Record<string, { label: string; className: string }> = {
 
 function getTodayWib(): string {
   return new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Jakarta' })
-}
-
-function formatNumberWithSeparators(value: number): string {
-  if (!Number.isFinite(value) || value <= 0) return ''
-  return new Intl.NumberFormat('id-ID').format(Math.round(value))
 }
 
 export default function ScannerPage() {
@@ -182,8 +176,7 @@ export default function ScannerPage() {
   }
 
   function handleAmountChange(raw: string) {
-    const digits = raw.replace(/\D/g, '').slice(0, 13)
-    setAmount(digits ? Number(digits) : 0)
+    setAmount(Number(extractDigits(raw).slice(0, 13)))
   }
 
   async function handleSave() {
@@ -227,7 +220,7 @@ export default function ScannerPage() {
       triggerRefresh()
       setSaved(true)
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Gagal menyimpan')
+      setError(friendlyTransactionError(e, 'Gagal menyimpan transaksi'))
     } finally {
       setSaving(false)
     }
@@ -282,14 +275,14 @@ export default function ScannerPage() {
 
       {/* Preview + scan area */}
       {!preview ? (
-        <div className="flex aspect-[4/3] max-h-96 w-full flex-col items-center justify-center gap-4 rounded-xl border border-dashed border-input bg-card p-6 text-center">
-          <Camera className="h-8 w-8 text-muted-foreground" aria-hidden="true" />
+        <div className="flex w-full flex-col items-center justify-center gap-4 rounded-xl border border-dashed border-input bg-card px-4 py-16 text-center">
+          <Camera className="h-6 w-6 text-muted-foreground" aria-hidden="true" />
           <div>
-            <p className="text-base font-semibold text-foreground">Belum ada foto struk</p>
+            <p className="text-sm font-semibold text-foreground">Belum ada foto struk</p>
             <p className="mt-1 text-sm text-muted-foreground">Pastikan total belanja terbaca jelas</p>
           </div>
 
-          <div className="mt-2 grid w-full max-w-xs grid-cols-2 gap-3">
+          <div className="grid w-full max-w-xs grid-cols-2 gap-2">
             <Button
               type="button"
               onClick={() => {
@@ -316,8 +309,9 @@ export default function ScannerPage() {
           </div>
         </div>
       ) : (
-        <div className="relative aspect-[4/3] w-full overflow-hidden rounded-xl border border-border">
-          <img src={preview} alt="Foto struk" className="h-full w-full object-cover" />
+        <div className="relative h-80 w-full overflow-hidden rounded-xl border border-border bg-surface-2 md:h-96">
+          {/* Contained, not cropped: the total usually sits at the bottom of a tall receipt */}
+          <img src={preview} alt="Foto struk" className="h-full w-full object-contain" />
           <button
             type="button"
             onClick={reset}
@@ -329,16 +323,17 @@ export default function ScannerPage() {
           {scanning && (
             <div
               role="status"
-              className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-black/70 text-white"
+              className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-card/85 text-foreground"
             >
-              <Loader2 className="h-8 w-8 animate-spin" aria-hidden="true" />
-              <p className="text-base font-semibold">Menganalisis struk...</p>
+              <Loader2 className="h-6 w-6 animate-spin" aria-hidden="true" />
+              <p className="text-sm font-semibold">Menganalisis struk...</p>
             </div>
           )}
         </div>
       )}
 
-      {error && <ErrorBanner title="Ada yang perlu diperbaiki" message={error} />}
+      {/* Once there is a result, errors belong to the form and show above its save button. */}
+      {error && !result && <ErrorBanner title="Gagal membaca struk" message={error} onRetry={handleRetakePhoto} />}
 
       {/* Result */}
       <AnimatePresence>
@@ -350,7 +345,7 @@ export default function ScannerPage() {
           >
             <div className="flex items-center justify-between gap-3 border-b border-border px-4 py-4 md:px-5">
               <h2 className="text-base font-semibold text-foreground">Hasil analisis struk</h2>
-              <span className={`text-xs font-semibold ${confidence.className}`}>{confidence.label}</span>
+              <span className={cn('shrink-0 text-xs font-semibold', confidence.className)}>{confidence.label}</span>
             </div>
 
             {result.confidence === 'LOW' && (
@@ -361,56 +356,37 @@ export default function ScannerPage() {
             )}
 
             <div className="space-y-4 px-4 py-4 md:px-5">
-              {/* Total Belanja */}
-              <div>
-                <label htmlFor="scan-amount" className={LABEL_CLASS}>
-                  Total belanja
-                </label>
-                <div className="relative flex items-center">
-                  <span className="absolute left-3 text-sm font-semibold text-muted-foreground" aria-hidden="true">
-                    Rp
-                  </span>
-                  <input
-                    id="scan-amount"
-                    type="text"
-                    inputMode="numeric"
-                    disabled={saving || saved}
-                    value={formatNumberWithSeparators(amount)}
-                    onChange={(e) => handleAmountChange(e.target.value)}
-                    placeholder="0"
-                    className={`${FIELD_CLASS} pl-10 text-lg font-semibold tabular-nums`}
-                  />
-                </div>
-              </div>
-
-              {/* Merchant / Toko */}
-              <div>
-                <label htmlFor="scan-merchant" className={LABEL_CLASS}>
-                  Merchant / toko
-                </label>
+              <FormField label="Total belanja (Rp)">
                 <input
-                  id="scan-merchant"
+                  type="text"
+                  inputMode="numeric"
+                  autoComplete="off"
+                  disabled={saving || saved}
+                  value={amount > 0 ? formatAmountInput(String(Math.round(amount))) : ''}
+                  onChange={(e) => handleAmountChange(e.target.value)}
+                  placeholder="0"
+                  className={cn(FIELD_CLASS, 'text-lg font-semibold tabular-nums md:text-lg')}
+                />
+              </FormField>
+
+              <FormField label="Merchant / toko">
+                <input
                   type="text"
                   disabled={saving || saved}
                   value={merchantName}
                   onChange={(e) => setMerchantName(e.target.value)}
                   placeholder="Nama toko / merchant"
-                  className={`${FIELD_CLASS} px-3 text-base md:text-sm`}
+                  className={FIELD_CLASS}
                 />
-              </div>
+              </FormField>
 
-              {/* Kategori & Tanggal */}
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                <div>
-                  <label htmlFor="scan-category" className={LABEL_CLASS}>
-                    Kategori
-                  </label>
+                <FormField label="Kategori">
                   <select
-                    id="scan-category"
                     disabled={saving || saved}
                     value={category}
                     onChange={(e) => setCategory(e.target.value)}
-                    className={`${FIELD_CLASS} px-3 text-base md:text-sm`}
+                    className={FIELD_CLASS}
                   >
                     {expenseCategories.map((c) => (
                       <option key={c.name} value={c.name}>
@@ -423,44 +399,39 @@ export default function ScannerPage() {
                       </option>
                     )}
                   </select>
-                </div>
+                </FormField>
 
-                <div>
-                  <label htmlFor="scan-date" className={LABEL_CLASS}>
-                    Tanggal
-                  </label>
+                <FormField label="Tanggal">
                   <input
-                    id="scan-date"
                     type="date"
                     disabled={saving || saved}
                     max={getTodayWib()}
                     value={transactionDate}
                     onChange={(e) => setTransactionDate(e.target.value)}
-                    className={`${FIELD_CLASS} px-3 text-base tabular-nums md:text-sm`}
+                    className={cn(FIELD_CLASS, 'tabular-nums')}
                   />
-                </div>
+                </FormField>
               </div>
 
-              {/* Sumber Akun */}
-              <div>
-                <label htmlFor="scan-account" className={LABEL_CLASS}>
-                  Sumber akun
-                </label>
-                {accountOptions.length === 0 && (
-                  <p className="mb-2 text-sm text-warning">
-                    Belum ada rekening. Tambahkan dulu di halaman{' '}
-                    <Link href="/wallets" className="font-semibold underline underline-offset-2">
-                      Dompet
-                    </Link>{' '}
-                    supaya transaksi tercatat ke saldo yang benar.
-                  </p>
-                )}
+              <FormField
+                label="Sumber akun"
+                hint={
+                  accountOptions.length === 0 ? (
+                    <>
+                      Belum ada rekening. Tambahkan dulu di halaman{' '}
+                      <Link href="/wallets" className="font-semibold text-foreground underline underline-offset-2">
+                        Dompet
+                      </Link>{' '}
+                      supaya transaksi tercatat ke saldo yang benar.
+                    </>
+                  ) : undefined
+                }
+              >
                 <select
-                  id="scan-account"
                   disabled={saving || saved || accountOptions.length === 0}
                   value={accountOptions.includes(sourceAccount) ? sourceAccount : ''}
                   onChange={(e) => setSourceAccount(e.target.value)}
-                  className={`${FIELD_CLASS} px-3 text-base md:text-sm`}
+                  className={FIELD_CLASS}
                 >
                   {accountOptions.length === 0 && <option value="">Belum ada rekening</option>}
                   {accountOptions.map((acc) => (
@@ -469,26 +440,22 @@ export default function ScannerPage() {
                     </option>
                   ))}
                 </select>
-              </div>
+              </FormField>
 
-              {/* Deskripsi */}
-              <div>
-                <label htmlFor="scan-description" className={LABEL_CLASS}>
-                  Deskripsi
-                </label>
+              <FormField label="Deskripsi">
                 <input
-                  id="scan-description"
                   type="text"
                   disabled={saving || saved}
                   value={description}
                   onChange={(e) => setDescription(e.target.value)}
                   placeholder="Catatan transaksi..."
-                  className={`${FIELD_CLASS} px-3 text-base md:text-sm`}
+                  className={FIELD_CLASS}
                 />
-              </div>
+              </FormField>
             </div>
 
-            <div className="space-y-2 px-4 pb-4 md:px-5 md:pb-5">
+            <div className="space-y-2 border-t border-border px-4 py-4 md:px-5">
+              <FormError message={error} />
               {saved ? (
                 <p
                   role="status"
@@ -517,7 +484,7 @@ export default function ScannerPage() {
                 className="h-11 w-full rounded-lg shadow-none"
               >
                 <RefreshCw className="h-4 w-4" aria-hidden="true" />
-                Ulangi foto
+                {saved ? 'Scan struk lain' : 'Ulangi foto'}
               </Button>
             </div>
           </motion.div>

@@ -1,6 +1,7 @@
 'use client'
 import { useCallback, useEffect, useState } from 'react'
 import { Goal } from '@/types'
+import { friendlyTransactionError } from '@/lib/errorMessages'
 import { fetchGoals } from '@/lib/queries'
 import { subscribeToRefresh } from '@/lib/realtimeEvents'
 
@@ -15,7 +16,7 @@ export function useGoals() {
       const data = await fetchGoals()
       setGoals(data)
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Failed')
+      setError(friendlyTransactionError(e, 'Target gagal dimuat.'))
     } finally {
       setLoading(false)
     }

@@ -2,11 +2,11 @@
 
 import { useState, useRef, useEffect } from 'react'
 import Link from 'next/link'
-import { ArrowLeft, Bot, Loader2, Send, Trash2, User } from 'lucide-react'
+import { ArrowLeft, Loader2, Send, Trash2 } from 'lucide-react'
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog'
+import { Skeleton } from '@/components/ui/skeleton'
 import { ChatMessage, TransactionDraft } from '@/types'
 import { TransactionDraftCard } from './TransactionDraftCard'
-import { cn } from '@/lib/utils'
 import { showToast } from '@/components/ui/toast'
 
 const SUGGESTIONS = [
@@ -22,9 +22,13 @@ const INITIAL_WELCOME: ChatMessage = {
   id: '0',
   role: 'assistant',
   type: 'TEXT',
-  content: 'Halo! Aku RayFin AI 🤖\nKirim transaksi ("Beli bensin 30rb cash") atau tanyakan kondisi keuanganmu. Riwayat chat ini tersinkronisasi otomatis ke akun cloud kamu!',
+  content: 'Halo! Aku RayFin AI.\nKirim transaksi, misalnya "Beli bensin 30rb cash", atau tanyakan kondisi keuanganmu.',
   timestamp: new Date(),
 }
+
+/** Composer height bounds in px: one line is a full touch target, then it grows and scrolls. */
+const COMPOSER_MIN_HEIGHT = 44
+const COMPOSER_MAX_HEIGHT = 128
 
 function getMessageDrafts(msg: ChatMessage): TransactionDraft[] {
   if (Array.isArray(msg.drafts) && msg.drafts.length > 0) {
@@ -51,6 +55,7 @@ export function AdvisorChat() {
   const [confirmReset, setConfirmReset] = useState(false)
   const bottomRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLTextAreaElement>(null)
+  const historyShownRef = useRef(false)
   const persistPromisesRef = useRef<Map<string, Promise<string | null>>>(new Map())
   const persistedIdsRef = useRef<Map<string, string>>(new Map())
   const draftProgressRef = useRef<
@@ -89,7 +94,16 @@ export function AdvisorChat() {
                 timestamp: new Date(m.created_at || m.timestamp || Date.now()),
               }
             })
-            setMessages(restored)
+            // Keep anything sent while the history was still loading.
+            const restoredIds = new Set(restored.map((m) => m.id))
+            setMessages((prev) => [
+              ...restored,
+              ...prev.filter(
+                (m) =>
+                  m.id !== INITIAL_WELCOME.id &&
+                  !restoredIds.has(persistedIdsRef.current.get(m.id) ?? '')
+              ),
+            ])
           }
         } else {
           // The legacy shared localStorage key belonged to whoever used the
@@ -98,7 +112,7 @@ export function AdvisorChat() {
         }
       } catch (e) {
         console.warn('Gagal memuat chat cloud:', e)
-        showToast('Riwayat chat cloud gagal dimuat. Percakapan baru tetap bisa dilakukan.', 'error')
+        showToast('Riwayat chat gagal dimuat. Kamu tetap bisa mulai percakapan baru.', 'error')
       } finally {
         if (active) setIsSyncing(false)
       }
@@ -111,16 +125,21 @@ export function AdvisorChat() {
     }
   }, [])
 
-  // Auto-scroll on new message
+  // Scroll to the newest message. The first time jumps there, so a long history doesn't animate past.
   useEffect(() => {
-    bottomRef.current?.scrollIntoView({ behavior: 'smooth' })
-  }, [messages])
+    if (isSyncing) return
+    bottomRef.current?.scrollIntoView({ behavior: historyShownRef.current ? 'smooth' : 'auto' })
+    historyShownRef.current = true
+  }, [messages.length, loading, isSyncing])
 
   // 2. Auto-grow textarea with reactive effect
   useEffect(() => {
     if (inputRef.current) {
       inputRef.current.style.height = 'auto'
-      const newHeight = Math.min(Math.max(inputRef.current.scrollHeight, 36), 120)
+      const newHeight = Math.min(
+        Math.max(inputRef.current.scrollHeight, COMPOSER_MIN_HEIGHT),
+        COMPOSER_MAX_HEIGHT
+      )
       inputRef.current.style.height = `${newHeight}px`
     }
   }, [input])
@@ -140,10 +159,10 @@ export function AdvisorChat() {
     try {
       const res = await fetch('/api/advisor/chat', { method: 'DELETE' })
       if (!res.ok) throw new Error('HTTP ' + res.status)
-      showToast('Riwayat percakapan AI dihapus')
+      showToast('Riwayat chat dihapus')
     } catch (e) {
       console.error('Failed to clear cloud chat:', e)
-      showToast('Gagal menghapus riwayat cloud. Coba lagi ya.', 'error')
+      showToast('Gagal menghapus riwayat chat. Coba lagi ya.', 'error')
     }
   }
 
@@ -278,9 +297,6 @@ export function AdvisorChat() {
   async function send(text = input.trim()) {
     if (!text || loading) return
     setInput('')
-    if (inputRef.current) {
-      inputRef.current.style.height = '36px'
-    }
 
     const userMsg: ChatMessage = {
       id: Date.now().toString(),
@@ -368,7 +384,7 @@ export function AdvisorChat() {
 
   return (
     <div className="flex min-h-0 w-full flex-1 flex-col overflow-hidden border-border bg-card sm:rounded-xl sm:border">
-      <div className="flex shrink-0 items-center justify-between gap-2 border-b border-border px-4 py-2 md:px-5">
+      <div className="flex shrink-0 items-center justify-between gap-2 border-b border-border px-4 pb-2 pt-[calc(0.5rem+env(safe-area-inset-top))] sm:pt-2 md:px-5">
         {/* The dock is hidden on this page, so below lg this is the way out */}
         <Link
           href="/"
@@ -377,135 +393,125 @@ export function AdvisorChat() {
         >
           <ArrowLeft className="h-5 w-5" aria-hidden="true" />
         </Link>
-        <div className="min-w-0 flex-1">
-          <h1 className="truncate text-xl font-semibold tracking-tight text-foreground md:text-2xl">Advisor</h1>
-          <p className="truncate text-xs text-muted-foreground">Riwayat chat tersinkron ke akunmu</p>
-        </div>
+        <h1 className="min-w-0 flex-1 truncate text-xl font-semibold tracking-tight text-foreground md:text-2xl">
+          Advisor
+        </h1>
 
         <button
           type="button"
           onClick={() => setConfirmReset(true)}
+          disabled={isSyncing}
           title="Hapus riwayat chat"
           aria-label="Hapus riwayat chat"
-          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-expense/10 hover:text-expense"
+          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-expense/10 hover:text-expense disabled:opacity-50"
         >
-          <Trash2 className="h-4 w-4" />
+          <Trash2 className="h-4 w-4" aria-hidden="true" />
         </button>
       </div>
 
       {/* Message list */}
-      <div className="flex-1 overflow-y-auto p-4 space-y-4">
-        {messages.map((msg) => (
-          <div
-            key={msg.id}
-            className={cn(
-              'flex gap-2.5 max-w-[85%]',
-              msg.role === 'user' ? 'ml-auto flex-row-reverse' : 'mr-auto'
-            )}
-          >
-            <div
-              className={cn(
-                'mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full',
-                msg.role === 'user'
-                  ? 'bg-primary text-primary-foreground'
-                  : 'bg-surface-2 text-muted-foreground'
-              )}
-            >
-              {msg.role === 'user' ? <User className="h-3.5 w-3.5" /> : <Bot className="h-3.5 w-3.5" />}
-            </div>
-
-            <div className="space-y-2">
-              <div
-                className={cn(
-                  'whitespace-pre-wrap break-words rounded-xl px-4 py-2.5 text-sm leading-relaxed',
-                  msg.role === 'user'
-                    ? 'bg-primary text-primary-foreground'
-                    : 'bg-surface-2 text-foreground'
-                )}
-              >
-                {msg.content}
+      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-5 md:px-5">
+        <div role="log" aria-label="Percakapan" aria-busy={isSyncing} className="mx-auto w-full max-w-2xl space-y-6">
+          {isSyncing && (
+            <div aria-label="Memuat riwayat chat" className="space-y-6">
+              <Skeleton className="ml-auto h-11 w-48 rounded-xl" />
+              <div className="space-y-2">
+                <Skeleton className="h-4 w-full max-w-md" />
+                <Skeleton className="h-4 w-64 max-w-full" />
               </div>
+            </div>
+          )}
 
-              {/* Render TransactionDraftCard(s) if message has drafts or legacy draft */}
-              {msg.type === 'TRANSACTION' && (() => {
-                const drafts = getMessageDrafts(msg)
-                if (drafts.length === 0) return null
-                const savedFlags = getMessageDraftsSaved(msg, drafts.length)
-                return (
-                  <div className="space-y-2">
+          {messages.map((msg) => {
+            // The welcome text would flash before a restored history replaces it.
+            if (isSyncing && msg.id === INITIAL_WELCOME.id) return null
+
+            if (msg.role === 'user') {
+              return (
+                <div
+                  key={msg.id}
+                  className="ml-auto w-fit max-w-[min(85%,65ch)] whitespace-pre-wrap break-words rounded-xl bg-primary px-4 py-2.5 text-base leading-relaxed text-primary-foreground"
+                >
+                  <span className="sr-only">Kamu: </span>
+                  {msg.content}
+                </div>
+              )
+            }
+
+            const drafts = msg.type === 'TRANSACTION' ? getMessageDrafts(msg) : []
+            const savedFlags = getMessageDraftsSaved(msg, drafts.length)
+            return (
+              <div key={msg.id} className="space-y-3">
+                <p className="max-w-[65ch] whitespace-pre-wrap break-words text-base leading-relaxed text-foreground">
+                  <span className="sr-only">Advisor: </span>
+                  {msg.content}
+                </p>
+                {drafts.length > 0 && (
+                  <div className="max-w-md space-y-2">
                     {drafts.map((draftItem, idx) => (
                       <TransactionDraftCard
                         key={`${msg.id}-draft-${idx}`}
                         draft={draftItem}
-                        label={
-                          drafts.length > 1
-                            ? `Transaksi ${idx + 1} dari ${drafts.length}`
-                            : undefined
-                        }
+                        label={drafts.length > 1 ? `Transaksi ${idx + 1} dari ${drafts.length}` : undefined}
                         saved={savedFlags[idx]}
                         onSaved={(savedDraft) => handleDraftSaved(msg, idx, savedDraft)}
                       />
                     ))}
                   </div>
-                )
-              })()}
-            </div>
-          </div>
-        ))}
+                )}
+              </div>
+            )
+          })}
 
-        {loading && (
-          <div className="flex gap-2.5 max-w-[85%] mr-auto">
-            <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-surface-2 text-muted-foreground">
-              <Bot className="h-3.5 w-3.5" />
+          {loading && (
+            <div role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
+              <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+              RayFin AI sedang berpikir...
             </div>
-            <div role="status" className="flex items-center gap-2 rounded-xl bg-surface-2 px-4 py-2.5">
-              <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" aria-hidden="true" />
-              <span className="text-sm text-muted-foreground">RayFin AI sedang berpikir...</span>
-            </div>
-          </div>
-        )}
+          )}
 
-        <div ref={bottomRef} />
+          <div ref={bottomRef} />
+        </div>
       </div>
 
-      {/* Quick suggestions */}
-      {messages.length <= 2 && (
-        <div className="scrollbar-hide flex shrink-0 items-center gap-2 overflow-x-auto border-t border-border px-4 py-2">
-          {SUGGESTIONS.map((s, idx) => (
-            <button
-              key={idx}
-              type="button"
-              onClick={() => send(s)}
-              className="h-11 whitespace-nowrap rounded-lg border border-border bg-card px-3 text-sm text-muted-foreground transition-colors hover:bg-surface-2 hover:text-foreground md:h-9"
-            >
-              {s}
-            </button>
-          ))}
-        </div>
-      )}
+      {/* Composer, with the suggestions always one tap away */}
+      <div className="shrink-0 border-t border-border pb-[calc(0.75rem+env(safe-area-inset-bottom))] pt-2 sm:pb-3">
+        <div className="mx-auto w-full max-w-2xl">
+          <div role="group" aria-label="Contoh pesan" className="scrollbar-hide flex gap-2 overflow-x-auto px-4 py-1">
+            {SUGGESTIONS.map((s) => (
+              <button
+                key={s}
+                type="button"
+                onClick={() => send(s)}
+                disabled={loading}
+                className="h-11 shrink-0 whitespace-nowrap rounded-lg border border-border px-3 text-sm text-muted-foreground transition-colors hover:bg-surface-2 hover:text-foreground disabled:opacity-50 md:h-9"
+              >
+                {s}
+              </button>
+            ))}
+          </div>
 
-      {/* Input bar */}
-      <div className="shrink-0 border-t border-border p-3">
-        <div className="relative flex items-end gap-2 rounded-xl border border-input bg-card p-1.5 focus-within:border-ring focus-within:ring-2 focus-within:ring-ring/30">
-          <textarea
-            ref={inputRef}
-            aria-label="Pesan untuk AI Advisor"
-            rows={1}
-            value={input}
-            onChange={handleInputChange}
-            onKeyDown={handleKeyDown}
-            placeholder="Tulis transaksi atau pertanyaanmu..."
-            className="max-h-32 flex-1 resize-none self-center border-0 bg-transparent px-2.5 py-1.5 text-base text-foreground outline-none placeholder:text-muted-foreground md:text-sm"
-          />
-          <button
-            type="button"
-            onClick={() => send()}
-            disabled={!input.trim() || loading}
-            aria-label="Kirim pesan"
-            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-primary text-primary-foreground transition-colors hover:bg-primary/90 disabled:opacity-40"
-          >
-            <Send className="h-4 w-4" aria-hidden="true" />
-          </button>
+          <div className="mx-4 mt-1.5 flex items-end gap-2 rounded-xl border border-input bg-card p-1 focus-within:border-ring focus-within:ring-2 focus-within:ring-ring/30">
+            <textarea
+              ref={inputRef}
+              aria-label="Pesan untuk Advisor"
+              rows={1}
+              value={input}
+              onChange={handleInputChange}
+              onKeyDown={handleKeyDown}
+              placeholder="Tulis transaksi atau pertanyaan"
+              className="h-11 min-w-0 flex-1 resize-none border-0 bg-transparent px-3 py-2.5 text-base text-foreground outline-none placeholder:text-muted-foreground"
+            />
+            <button
+              type="button"
+              onClick={() => send()}
+              disabled={!input.trim() || loading}
+              aria-label="Kirim pesan"
+              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-primary text-primary-foreground transition-colors hover:bg-primary/90 disabled:opacity-40"
+            >
+              <Send className="h-4 w-4" aria-hidden="true" />
+            </button>
+          </div>
         </div>
       </div>
 

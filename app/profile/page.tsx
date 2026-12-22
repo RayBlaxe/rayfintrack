@@ -2,12 +2,13 @@
 
 import { useState, useMemo } from 'react'
 import Link from 'next/link'
-import { HealthScore } from '@/components/dashboard/HealthScore'
+import { HEALTH_SCORE_ANCHOR, getHealthLabel } from '@/components/dashboard/HealthScore'
+import { ConfirmDialog } from '@/components/shared/ConfirmDialog'
+import { FIELD_CLASS, FormError, FormField } from '@/components/shared/FormDialog'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { ErrorBanner, ProfileStatsSkeleton } from '@/components/shared/StateFeedback'
 import { ThemeToggle } from '@/components/shared/ThemeToggle'
 import { Button } from '@/components/ui/button'
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { useAuth } from '@/context/AuthContext'
 import { useAccounts } from '@/hooks/useAccounts'
 import { useTransactions } from '@/hooks/useTransactions'
@@ -22,12 +23,16 @@ import { computeFinancialHealthScore, compute503020, resolveCustomBaseline } fro
 import { usePersonalDebtTotal } from '@/hooks/usePersonalDebtTotal'
 import { clearLocalUserData, LOCAL_DAILY_SETTINGS_PREFIX } from '@/lib/userSettings'
 import { resolveExpenseBucket, type CategoryBucket } from '@/lib/categoryBuckets'
+import { friendlyTransactionError } from '@/lib/errorMessages'
 import { formatRupiahCompact } from '@/lib/formatters'
+import { cn } from '@/lib/utils'
 import { Brain, ChevronRight, FolderTree, Loader2, LogOut, Trash2 } from 'lucide-react'
 import { getSupabaseClient } from '@/lib/supabase/client'
 
-const INPUT_CLASS =
-  'h-11 w-full rounded-lg border border-input bg-card px-3 text-base text-foreground placeholder:text-muted-foreground md:text-sm'
+const CARD_CLASS = 'overflow-hidden rounded-xl border border-border bg-card'
+const CARD_TITLE_CLASS = 'border-b border-border px-4 py-4 text-base font-semibold text-foreground md:px-5'
+const ROW_CLASS = 'flex items-center justify-between gap-3 px-4 py-4 md:px-5'
+const LINK_ROW_CLASS = cn(ROW_CLASS, 'transition-colors hover:bg-surface-2 focus-visible:-outline-offset-2')
 
 const SETTINGS_LINKS = [
   {
@@ -160,8 +165,12 @@ export default function ProfilePage() {
       value: formatRupiahCompact(Math.max(metrics.totalIncomeThisMonth - metrics.totalExpenseThisMonth, 0)),
     },
     { label: 'Kekayaan bersih', value: formatRupiahCompact(metrics.netWorth) },
-    { label: 'Runway likuid', value: runway === null ? 'Butuh data' : `${runway.toFixed(1)} bulan` },
+    {
+      label: 'Runway likuid',
+      value: runway === null ? 'Butuh data' : `${runway.toFixed(1).replace('.', ',')} bulan`,
+    },
   ]
+  const health = getHealthLabel(healthResult)
 
   const deleteConfirmed =
     deleteConfirmationInput.trim().toLowerCase() === displayName.trim().toLowerCase()
@@ -193,15 +202,15 @@ export default function ProfilePage() {
       setPwdSuccess('Password berhasil diperbarui! Gunakan password baru saat login berikutnya.')
       setNewPassword('')
       setConfirmNewPassword('')
-    } catch (err: any) {
-      setPwdError(err.message || 'Gagal mengubah password')
+    } catch (err) {
+      setPwdError(friendlyTransactionError(err, 'Gagal mengubah password'))
     } finally {
       setPwdLoading(false)
     }
   }
 
-  const handleDeleteAccount = async (e: React.FormEvent) => {
-    e.preventDefault()
+  const handleDeleteAccount = async () => {
+    if (deleteLoading) return
     if (!deleteConfirmed) {
       setDeleteError(`Ketik "${displayName}" secara persis untuk konfirmasi`)
       return
@@ -227,8 +236,8 @@ export default function ProfilePage() {
 
       await logout()
       window.location.href = '/register'
-    } catch (err: any) {
-      setDeleteError(err.message || 'Gagal menghapus akun')
+    } catch (err) {
+      setDeleteError(friendlyTransactionError(err, 'Gagal menghapus akun'))
       setDeleteLoading(false)
     }
   }
@@ -264,36 +273,53 @@ export default function ProfilePage() {
           />
         )}
 
-        {statsLoading ? (
-          <ProfileStatsSkeleton />
-        ) : (
-          <>
-            {/* Same card and same score as the dashboard */}
-            <HealthScore result={healthResult} />
+        {/* After a failed load the figures would be wrong, not zero, so the card stays away. */}
+        {!statsError && (
+          <section aria-labelledby="summary-title" className={CARD_CLASS}>
+            <h2 id="summary-title" className={CARD_TITLE_CLASS}>
+              Ringkasan keuangan
+            </h2>
+            {statsLoading ? (
+              <ProfileStatsSkeleton />
+            ) : (
+              <div className="divide-y divide-border">
+                <dl className="grid grid-cols-2 gap-5 px-4 py-4 md:grid-cols-4 md:px-5">
+                  {stats.map((stat) => (
+                    <div key={stat.label} className="min-w-0">
+                      <dt className="text-xs text-muted-foreground">{stat.label}</dt>
+                      <dd className="mt-1 truncate text-base font-semibold tabular-nums text-foreground">
+                        {stat.value}
+                      </dd>
+                    </div>
+                  ))}
+                </dl>
 
-            <dl className="grid grid-cols-2 gap-5 rounded-xl border border-border bg-card p-4 md:grid-cols-4 md:p-5">
-              {stats.map((stat) => (
-                <div key={stat.label} className="min-w-0">
-                  <dt className="text-xs text-muted-foreground">{stat.label}</dt>
-                  <dd className="mt-1 truncate text-base font-semibold tabular-nums text-foreground">{stat.value}</dd>
-                </div>
-              ))}
-            </dl>
-          </>
+                {/* Same score as the dashboard, where the breakdown and formula live */}
+                <Link href={`/#${HEALTH_SCORE_ANCHOR}`} className={LINK_ROW_CLASS}>
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-sm font-medium text-foreground">Skor kesehatan finansial</span>
+                    <span className="block text-xs text-muted-foreground">Lihat rincian dan cara hitungnya</span>
+                  </span>
+                  <span className="shrink-0 text-right">
+                    <span className="block text-sm font-semibold tabular-nums text-foreground">
+                      {health.noData ? '–' : `${healthResult.score}/100`}
+                    </span>
+                    <span className={cn('block text-xs font-medium', health.className)}>{health.text}</span>
+                  </span>
+                  <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+                </Link>
+              </div>
+            )}
+          </section>
         )}
 
-        {/* Settings */}
-        <section aria-labelledby="settings-title" className="overflow-hidden rounded-xl border border-border bg-card">
-          <h2 id="settings-title" className="px-4 py-4 text-base font-semibold text-foreground md:px-5">
-            Pengaturan
+        <section aria-labelledby="preferences-title" className={CARD_CLASS}>
+          <h2 id="preferences-title" className={CARD_TITLE_CLASS}>
+            Preferensi
           </h2>
-          <div className="divide-y divide-border border-t border-border">
+          <div className="divide-y divide-border">
             {SETTINGS_LINKS.map(({ href, icon: Icon, title, description }) => (
-              <Link
-                key={href}
-                href={href}
-                className="flex items-center gap-3 px-4 py-4 transition-colors hover:bg-surface-2 focus-visible:-outline-offset-2 md:px-5"
-              >
+              <Link key={href} href={href} className={LINK_ROW_CLASS}>
                 <Icon className="h-5 w-5 shrink-0 text-muted-foreground" aria-hidden="true" />
                 <span className="min-w-0 flex-1">
                   <span className="block text-sm font-medium text-foreground">{title}</span>
@@ -302,23 +328,76 @@ export default function ProfilePage() {
                 <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
               </Link>
             ))}
-            <div className="flex items-center justify-between gap-3 px-4 py-4 md:px-5">
+            <div className={ROW_CLASS}>
               <div>
                 <p className="text-sm font-medium text-foreground">Tema tampilan</p>
                 <p className="text-xs text-muted-foreground">Mode terang atau gelap</p>
               </div>
               <ThemeToggle size="lg" showLabel />
             </div>
-            <div className="flex items-center justify-between gap-3 px-4 py-4 md:px-5">
+          </div>
+        </section>
+
+        <section aria-labelledby="security-title" className={CARD_CLASS}>
+          <h2 id="security-title" className={CARD_TITLE_CLASS}>
+            Keamanan
+          </h2>
+          <div className="divide-y divide-border">
+            <form onSubmit={handleUpdatePassword} className="space-y-4 px-4 py-4 md:px-5">
+              <h3 className="text-sm font-medium text-foreground">Ubah password</h3>
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <FormField label="Password baru">
+                  <input
+                    type="password"
+                    autoComplete="new-password"
+                    value={newPassword}
+                    onChange={(e) => setNewPassword(e.target.value)}
+                    placeholder="Minimal 6 karakter"
+                    className={FIELD_CLASS}
+                    required
+                  />
+                </FormField>
+                <FormField label="Konfirmasi password baru">
+                  <input
+                    type="password"
+                    autoComplete="new-password"
+                    value={confirmNewPassword}
+                    onChange={(e) => setConfirmNewPassword(e.target.value)}
+                    placeholder="Ulangi password baru"
+                    className={FIELD_CLASS}
+                    required
+                  />
+                </FormField>
+              </div>
+
+              <FormError message={pwdError} />
+              {pwdSuccess && (
+                <p role="status" className="text-sm text-income">
+                  {pwdSuccess}
+                </p>
+              )}
+
+              <Button
+                type="submit"
+                variant="outline"
+                disabled={pwdLoading}
+                className="h-11 rounded-lg shadow-none md:h-10"
+              >
+                {pwdLoading && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
+                {pwdLoading ? 'Menyimpan...' : 'Simpan password baru'}
+              </Button>
+            </form>
+
+            <div className={ROW_CLASS}>
               <div className="min-w-0">
                 <p className="text-sm font-medium text-foreground">Sesi</p>
-                <p className="truncate text-xs text-muted-foreground">Login sebagai {displayName}</p>
+                <p className="truncate text-xs text-muted-foreground">Masuk sebagai {displayName}</p>
               </div>
               <Button
                 type="button"
                 variant="outline"
                 onClick={() => logout()}
-                className="h-11 shrink-0 rounded-lg shadow-none"
+                className="h-11 shrink-0 rounded-lg shadow-none md:h-10"
               >
                 <LogOut className="h-4 w-4" aria-hidden="true" />
                 Keluar
@@ -327,131 +406,67 @@ export default function ProfilePage() {
           </div>
         </section>
 
-        {/* Change password */}
-        <section
-          aria-labelledby="password-title"
-          className="rounded-xl border border-border bg-card p-4 md:p-5"
-        >
-          <h2 id="password-title" className="text-base font-semibold text-foreground">
-            Ubah password
+        <section aria-labelledby="danger-title" className={cn(CARD_CLASS, 'border-expense/40')}>
+          <h2 id="danger-title" className={cn(CARD_TITLE_CLASS, 'text-expense')}>
+            Zona berbahaya
           </h2>
-          <form onSubmit={handleUpdatePassword} className="mt-4 space-y-4">
+          <div className="flex flex-col gap-4 px-4 py-4 sm:flex-row sm:items-center sm:justify-between md:px-5">
             <div>
-              <label htmlFor="new-password" className="mb-1.5 block text-sm font-medium text-foreground">
-                Password baru
-              </label>
-              <input
-                id="new-password"
-                type="password"
-                autoComplete="new-password"
-                value={newPassword}
-                onChange={(e) => setNewPassword(e.target.value)}
-                placeholder="Minimal 6 karakter"
-                className={INPUT_CLASS}
-                required
-              />
+              <h3 className="text-sm font-medium text-foreground">Hapus akun</h3>
+              <p className="mt-0.5 max-w-prose text-xs text-muted-foreground">
+                Seluruh transaksi, anggaran, aset, utang, dan riwayat AI kamu akan dihapus permanen dari server.
+              </p>
             </div>
-            <div>
-              <label htmlFor="confirm-password" className="mb-1.5 block text-sm font-medium text-foreground">
-                Konfirmasi password baru
-              </label>
-              <input
-                id="confirm-password"
-                type="password"
-                autoComplete="new-password"
-                value={confirmNewPassword}
-                onChange={(e) => setConfirmNewPassword(e.target.value)}
-                placeholder="Ulangi password baru"
-                className={INPUT_CLASS}
-                required
-              />
-            </div>
-
-            {pwdError && <p role="alert" className="text-sm text-expense">{pwdError}</p>}
-            {pwdSuccess && <p role="status" className="text-sm text-income">{pwdSuccess}</p>}
-
-            <Button type="submit" disabled={pwdLoading} className="h-11 rounded-lg shadow-none">
-              {pwdLoading && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
-              {pwdLoading ? 'Menyimpan...' : 'Simpan password baru'}
+            <Button
+              type="button"
+              variant="destructive"
+              onClick={() => {
+                setDeleteConfirmationInput('')
+                setDeleteError('')
+                setShowDeleteModal(true)
+              }}
+              className="h-11 shrink-0 rounded-lg shadow-none md:h-10"
+            >
+              <Trash2 className="h-4 w-4" aria-hidden="true" />
+              Hapus akun
             </Button>
-          </form>
-        </section>
-
-        {/* Delete account */}
-        <section
-          aria-labelledby="danger-title"
-          className="rounded-xl border border-expense/40 bg-card p-4 md:p-5"
-        >
-          <h2 id="danger-title" className="text-base font-semibold text-foreground">
-            Hapus akun
-          </h2>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Seluruh data transaksi, anggaran, aset, utang, dan riwayat AI kamu akan dihapus permanen dari server.
-            Tindakan ini tidak dapat dibatalkan.
-          </p>
-          <Button
-            type="button"
-            variant="destructive"
-            onClick={() => {
-              setDeleteConfirmationInput('')
-              setDeleteError('')
-              setShowDeleteModal(true)
-            }}
-            className="mt-4 h-11 rounded-lg shadow-none"
-          >
-            <Trash2 className="h-4 w-4" aria-hidden="true" />
-            Hapus akun permanen
-          </Button>
+          </div>
         </section>
       </div>
 
-      <Dialog open={showDeleteModal} onOpenChange={(next) => !deleteLoading && setShowDeleteModal(next)}>
-        <DialogContent className="w-[calc(100%-2rem)]">
-          <DialogHeader className="pr-10">
-            <DialogTitle>Hapus akun permanen?</DialogTitle>
-            <DialogDescription>
-              Ketik <span className="font-semibold text-foreground">{displayName}</span> untuk mengonfirmasi.
-            </DialogDescription>
-          </DialogHeader>
-          <form onSubmit={handleDeleteAccount} className="space-y-4">
+      <ConfirmDialog
+        open={showDeleteModal}
+        title="Hapus akun permanen?"
+        description="Seluruh transaksi, anggaran, aset, utang, dan riwayat AI kamu akan dihapus dari server. Tindakan ini tidak bisa dibatalkan."
+        confirmLabel="Ya, hapus akun"
+        busy={deleteLoading}
+        confirmDisabled={!deleteConfirmed}
+        onConfirm={() => void handleDeleteAccount()}
+        onClose={() => setShowDeleteModal(false)}
+      >
+        <form
+          onSubmit={(e) => {
+            e.preventDefault()
+            void handleDeleteAccount()
+          }}
+        >
+          <FormField label={`Ketik "${displayName}" untuk mengonfirmasi`} error={deleteError}>
             <input
               type="text"
-              aria-label="Ketik username untuk konfirmasi"
               autoComplete="off"
+              autoCapitalize="none"
+              spellCheck={false}
               value={deleteConfirmationInput}
               onChange={(e) => {
                 setDeleteConfirmationInput(e.target.value)
                 if (deleteError) setDeleteError('')
               }}
-              placeholder={displayName}
-              className={INPUT_CLASS}
-              autoFocus
+              className={FIELD_CLASS}
               required
             />
-            {deleteError && <p role="alert" className="text-sm text-expense">{deleteError}</p>}
-            <div className="flex justify-end gap-2">
-              <Button
-                type="button"
-                variant="ghost"
-                disabled={deleteLoading}
-                onClick={() => setShowDeleteModal(false)}
-                className="h-11"
-              >
-                Batal
-              </Button>
-              <Button
-                type="submit"
-                variant="destructive"
-                disabled={deleteLoading || !deleteConfirmed}
-                className="h-11 shadow-none"
-              >
-                {deleteLoading && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
-                {deleteLoading ? 'Menghapus...' : 'Ya, hapus akun'}
-              </Button>
-            </div>
-          </form>
-        </DialogContent>
-      </Dialog>
+          </FormField>
+        </form>
+      </ConfirmDialog>
     </RealtimeProvider>
   )
 }

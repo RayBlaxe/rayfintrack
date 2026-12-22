@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useMemo, useCallback } from 'react'
 import { CATEGORY_EMOJI, CATEGORY_COLORS, NEEDS_CATEGORIES, WANTS_CATEGORIES } from '@/lib/constants'
+import { friendlyTransactionError } from '@/lib/errorMessages'
 import { triggerRefresh } from '@/lib/realtimeEvents'
 
 export interface AppCategory {
@@ -17,10 +18,14 @@ export interface AppCategory {
 export function useCategories() {
   const [customCategories, setCustomCategories] = useState<AppCategory[]>([])
   const [loading, setLoading] = useState(true)
+  /** Set when the custom categories couldn't be loaded; the built-in ones still work. */
+  const [error, setError] = useState<string | null>(null)
 
   const fetchCategories = useCallback(async () => {
     try {
+      setError(null)
       const res = await fetch('/api/user/categories')
+      if (!res.ok) throw new Error('Kategori kustom gagal dimuat.')
       const data = await res.json()
       if (data.categories && Array.isArray(data.categories)) {
         setCustomCategories(data.categories.map((c: any) => ({
@@ -35,6 +40,7 @@ export function useCategories() {
       }
     } catch (e) {
       console.warn('Failed to fetch custom categories:', e)
+      setError(friendlyTransactionError(e, 'Kategori kustom gagal dimuat.'))
     } finally {
       setLoading(false)
     }
@@ -114,6 +120,7 @@ export function useCategories() {
     emojiMap,
     colorMap,
     loading,
+    error,
     addOrUpdateCategory,
     deleteCategory,
     refetchCategories: fetchCategories,

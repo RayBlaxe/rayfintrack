@@ -150,25 +150,24 @@ export function ListSkeleton({ rows = 6, label = 'Memuat transaksi' }: { rows?: 
   )
 }
 
-/** Skeleton for the profile health score card + stats grid. */
+/** Body of the profile summary card: the stats and the health score row. Brings no card of its own. */
 export function ProfileStatsSkeleton() {
   return (
-    <div className="flex flex-col gap-6" aria-busy="true" aria-label="Memuat ringkasan profil">
-      <div className={cn(CARD_PADDED, 'flex items-center gap-4')}>
-        <Skeleton className="h-[76px] w-[76px] shrink-0 rounded-full" />
-        <div className="flex-1 space-y-2">
-          <Skeleton className="h-3 w-36" />
-          <Skeleton className="h-5 w-24 rounded-full" />
-          <Skeleton className="h-3 w-44 max-w-full" />
-        </div>
-      </div>
-      <div className={cn(CARD_PADDED, 'grid grid-cols-2 gap-5 md:grid-cols-4')}>
+    <div className="divide-y divide-border" aria-busy="true" aria-label="Memuat ringkasan keuangan">
+      <div className="grid grid-cols-2 gap-5 px-4 py-4 md:grid-cols-4 md:px-5">
         {[0, 1, 2, 3].map((i) => (
-          <div key={i} className="space-y-2">
-            <Skeleton className="h-3 w-24" />
+          <div key={i} className="space-y-1.5">
+            <Skeleton className="h-3.5 w-24" />
             <Skeleton className="h-6 w-20" />
           </div>
         ))}
+      </div>
+      <div className="flex items-center justify-between gap-3 px-4 py-4 md:px-5">
+        <div className="space-y-1.5">
+          <Skeleton className="h-4 w-44" />
+          <Skeleton className="h-3.5 w-24" />
+        </div>
+        <Skeleton className="h-6 w-14" />
       </div>
     </div>
   )
@@ -181,6 +180,16 @@ function SectionSkeleton({ rows }: { rows: number }) {
         <Skeleton className="h-5 w-32" />
       </div>
       <ListRowsSkeleton rows={rows} />
+    </div>
+  )
+}
+
+/** Skeleton for the bills page: summary hero and one group of rows. */
+export function BillsSkeleton() {
+  return (
+    <div className="flex flex-col gap-6" aria-busy="true" aria-label="Memuat tagihan">
+      <HeroSkeleton />
+      <SectionSkeleton rows={4} />
     </div>
   )
 }

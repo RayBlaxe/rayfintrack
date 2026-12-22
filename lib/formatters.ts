@@ -148,10 +148,11 @@ export function isToday(dateStr: string): boolean {
   return dateStr === new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Jakarta' })
 }
 
+/** Calendar days until a deadline in WIB: 0 on the day itself, negative once it has passed. */
 export function deadlineDaysLeft(deadline: string | null): number | null {
   if (!deadline) return null
-  const diff = new Date(deadline).getTime() - Date.now()
-  return Math.ceil(diff / (1000 * 60 * 60 * 24))
+  const today = new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Jakarta' })
+  return Math.round((Date.parse(deadline.slice(0, 10)) - Date.parse(today)) / MS_PER_DAY)
 }
 
 const MS_PER_DAY = 24 * 60 * 60 * 1000

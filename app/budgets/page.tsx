@@ -13,14 +13,17 @@ import { ErrorBanner } from '@/components/shared/StateFeedback'
 import { StatRow } from '@/components/shared/StatRow'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
+import { useConfirmDelete } from '@/components/wallets/useConfirmDelete'
 import { useBudgets } from '@/hooks/useBudgets'
+import { useCategories } from '@/hooks/useCategories'
 import { useTransactions } from '@/hooks/useTransactions'
 import { useDailyBudgetSettings } from '@/hooks/useDailyBudgetSettings'
-import { formatRupiah, formatRupiahCompact, getMonthYearKey } from '@/lib/formatters'
-import { fetchBudgets, insertBudget } from '@/lib/queries'
+import { friendlyTransactionError } from '@/lib/errorMessages'
+import { formatMonthYear, formatRupiah, formatRupiahCompact, getMonthYearKey } from '@/lib/formatters'
+import { deleteBudget, fetchBudgets, insertBudget } from '@/lib/queries'
 import { triggerRefresh } from '@/lib/realtimeEvents'
 import { BudgetWithSpending } from '@/types'
-import { Settings2 } from 'lucide-react'
+import { Plus, Settings2 } from 'lucide-react'
 
 export default function BudgetsPage() {
   const [date, setDate] = useState(new Date())
@@ -32,11 +35,21 @@ export default function BudgetsPage() {
     type: 'info' | 'success' | 'error'
     message: string
   } | null>(null)
-  const { budgets, loading, error, refetch } = useBudgets(date)
-  const { transactions } = useTransactions({ date, limit: 5000 })
+  const { requestDelete, confirmDialog } = useConfirmDelete()
+  const { emojiMap } = useCategories()
+  const { budgets, monthPending: budgetsPending, error: budgetsError, refetch } = useBudgets(date)
+  const {
+    transactions,
+    monthPending: transactionsPending,
+    error: transactionsError,
+    refetch: refetchTransactions,
+  } = useTransactions({ date, limit: 5000 })
   const { settings: dailySettings, updateSettings: updateDailySettings } = useDailyBudgetSettings()
 
+  const error = budgetsError || transactionsError
+  const pending = !error && (budgetsPending || transactionsPending)
   const monthYear = getMonthYearKey(date)
+  const monthLabel = formatMonthYear(date)
   const existingCategories = budgets.map((b) => b.category)
 
   useEffect(() => {
@@ -80,14 +93,28 @@ export default function BudgetsPage() {
         type: 'success',
         message: `${toCopy.length} kategori anggaran berhasil disalin dari bulan lalu`,
       })
-    } catch (err: any) {
+    } catch (err) {
       setCopyFeedback({
         type: 'error',
-        message: err?.message || 'Gagal menyalin anggaran dari bulan lalu',
+        message: friendlyTransactionError(err, 'Gagal menyalin anggaran dari bulan lalu'),
       })
     } finally {
       setCopyingPrev(false)
     }
+  }
+
+  function confirmDeleteBudget(budget: BudgetWithSpending) {
+    setEditingBudget(null)
+    requestDelete({
+      title: `Hapus anggaran ${budget.category}?`,
+      description: `Limit ${formatRupiah(budget.limit_amount)} untuk ${monthLabel} akan dihapus. Transaksi di kategori ini tidak berubah.`,
+      successMessage: 'Anggaran dihapus',
+      run: async () => {
+        await deleteBudget(budget.id)
+        triggerRefresh()
+        await refetch()
+      },
+    })
   }
 
   const totalLimit = budgets.reduce((s, b) => s + b.limit_amount, 0)
@@ -95,82 +122,113 @@ export default function BudgetsPage() {
   const overBudget = budgets.filter((b) => b.pct >= 100).length
 
   // Expenses that fall outside any budgeted category this month
-  const unbudgeted = useMemo(() => {
+  const unbudgetedTotal = useMemo(() => {
     const budgeted = new Set(budgets.map((b) => b.category))
-    const total = transactions
+    return transactions
       .filter((t) => t.flow_type === 'EXPENSE' && !budgeted.has(t.category))
       .reduce((s, t) => s + t.amount, 0)
-    return { total, hasBudgets: budgets.length > 0 }
   }, [transactions, budgets])
 
-  const pending = <Skeleton className="h-5 w-16" />
+  const placeholder = <Skeleton className="h-5 w-16" />
 
   return (
     <RealtimeProvider>
       <div className="flex flex-col gap-6">
         <PageHeader
           title="Anggaran"
-          description="Kontrol pengeluaran bulanan dan harian"
+          description="Batas belanja bulanan dan harian"
+          actions={
+            <Button
+              type="button"
+              onClick={() => setAddModalOpen(true)}
+              disabled={pending || Boolean(error)}
+              className="h-11 rounded-lg shadow-none md:h-10"
+            >
+              <Plus className="h-4 w-4" aria-hidden="true" />
+              {/* The short label keeps the button on the title row on phones */}
+              <span>
+                Tambah<span className="sr-only sm:not-sr-only"> anggaran</span>
+              </span>
+            </Button>
+          }
           month={<MonthPicker date={date} onChange={setDate} />}
         />
 
-        {error && <ErrorBanner message={error} onRetry={refetch} />}
-
-        {/* Monthly summary, with the scope of "Terpakai" spelled out below it */}
-        <section aria-label="Ringkasan anggaran" className="rounded-xl border border-border bg-card p-4 md:p-5">
-          <StatRow
-            items={[
-              { label: 'Total pagu', value: loading ? pending : formatRupiahCompact(totalLimit) },
-              {
-                label: 'Terpakai',
-                value: loading ? pending : formatRupiahCompact(totalSpent),
-                valueClassName: totalLimit > 0 && totalSpent > totalLimit ? 'text-expense' : undefined,
-              },
-              {
-                label: 'Overbudget',
-                value: loading ? pending : `${overBudget} kategori`,
-                valueClassName: overBudget > 0 ? 'text-expense' : undefined,
-              },
-            ]}
+        {/* After an error the rows may still belong to another month, so show none of them. */}
+        {error ? (
+          <ErrorBanner
+            title="Gagal memuat anggaran"
+            message={error}
+            onRetry={() => {
+              refetch()
+              refetchTransactions()
+            }}
           />
-          <div className="mt-4 border-t border-border pt-3 text-xs leading-relaxed text-muted-foreground">
-            {loading ? (
-              <Skeleton className="h-4 w-3/4" />
-            ) : unbudgeted.hasBudgets ? (
-              <p>
-                Terpakai hanya menjumlahkan pengeluaran dari {budgets.length} kategori yang sudah dianggarkan bulan ini.{' '}
-                {unbudgeted.total > 0 ? (
-                  <>
-                    Masih ada{' '}
-                    <span className="font-semibold tabular-nums text-warning">
-                      {formatRupiahCompact(unbudgeted.total)}
-                    </span>{' '}
-                    di kategori yang belum dianggarkan.{' '}
-                    <Link href="/transactions" className="font-semibold text-primary underline underline-offset-2">
-                      Lihat di Transaksi
-                    </Link>
-                  </>
+        ) : (
+          <>
+            {/* Monthly summary, with the scope of "Terpakai" spelled out below it */}
+            <section aria-label="Ringkasan anggaran" className="rounded-xl border border-border bg-card p-4 md:p-5">
+              <StatRow
+                items={[
+                  { label: 'Total limit', value: pending ? placeholder : formatRupiahCompact(totalLimit) },
+                  {
+                    label: 'Terpakai',
+                    value: pending ? placeholder : formatRupiahCompact(totalSpent),
+                    valueClassName: totalLimit > 0 && totalSpent > totalLimit ? 'text-expense' : undefined,
+                  },
+                  {
+                    label: 'Overbudget',
+                    value: pending ? placeholder : `${overBudget} kategori`,
+                    valueClassName: overBudget > 0 ? 'text-expense' : undefined,
+                  },
+                ]}
+              />
+              <div className="mt-4 border-t border-border pt-3 text-xs leading-relaxed text-muted-foreground">
+                {pending ? (
+                  <Skeleton className="h-4 w-3/4" />
+                ) : budgets.length > 0 ? (
+                  <p>
+                    Terpakai hanya menjumlahkan pengeluaran dari {budgets.length} kategori yang sudah dianggarkan bulan
+                    ini.{' '}
+                    {unbudgetedTotal > 0 ? (
+                      <>
+                        Masih ada{' '}
+                        <span className="font-semibold tabular-nums text-warning">
+                          {formatRupiah(unbudgetedTotal)}
+                        </span>{' '}
+                        di kategori yang belum dianggarkan.{' '}
+                        <Link
+                          href={`/transactions?type=EXPENSE&month=${monthYear}`}
+                          className="font-semibold text-primary underline underline-offset-2"
+                        >
+                          Lihat di Transaksi
+                        </Link>
+                      </>
+                    ) : (
+                      'Tidak ada pengeluaran di luar kategori yang dianggarkan.'
+                    )}
+                  </p>
                 ) : (
-                  'Tidak ada pengeluaran di luar kategori yang dianggarkan.'
+                  <p>
+                    Belum ada anggaran bulan ini. Pengeluaran di kategori yang belum dianggarkan tidak dihitung di
+                    Terpakai.
+                  </p>
                 )}
-              </p>
-            ) : (
-              <p>
-                Belum ada anggaran bulan ini. Pengeluaran di kategori yang belum dianggarkan tidak dihitung di Terpakai.
-              </p>
-            )}
-          </div>
-        </section>
+              </div>
+            </section>
 
-        <BudgetProgressList
-          budgets={budgets}
-          loading={loading}
-          onAddBudget={() => setAddModalOpen(true)}
-          onSelectBudget={setEditingBudget}
-          onCopyPreviousMonth={handleCopyPreviousMonth}
-          copyingPreviousMonth={copyingPrev}
-          copyFeedback={copyFeedback}
-        />
+            <BudgetProgressList
+              budgets={budgets}
+              loading={pending}
+              emojiMap={emojiMap}
+              onAddBudget={() => setAddModalOpen(true)}
+              onSelectBudget={setEditingBudget}
+              onCopyPreviousMonth={handleCopyPreviousMonth}
+              copyingPreviousMonth={copyingPrev}
+              copyFeedback={copyFeedback}
+            />
+          </>
+        )}
 
         {/* Daily limits */}
         <section
@@ -188,6 +246,7 @@ export default function BudgetsPage() {
               type="button"
               variant="outline"
               onClick={() => setDailyModalOpen(true)}
+              aria-label="Ubah limit harian"
               className="h-11 rounded-lg px-3 shadow-none md:h-9"
             >
               <Settings2 className="h-4 w-4" aria-hidden="true" />
@@ -219,15 +278,18 @@ export default function BudgetsPage() {
         open={addModalOpen}
         onClose={() => setAddModalOpen(false)}
         monthYear={monthYear}
+        monthLabel={monthLabel}
         existingCategories={existingCategories}
         onCreated={refetch}
       />
 
       <EditBudgetModal
         budget={editingBudget}
+        monthLabel={monthLabel}
         open={!!editingBudget}
         onClose={() => setEditingBudget(null)}
         onSaved={refetch}
+        onDelete={confirmDeleteBudget}
       />
 
       <DailyBudgetModal
@@ -236,6 +298,8 @@ export default function BudgetsPage() {
         settings={dailySettings}
         onSave={updateDailySettings}
       />
+
+      {confirmDialog}
     </RealtimeProvider>
   )
 }

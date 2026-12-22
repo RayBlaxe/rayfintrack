@@ -1,18 +1,16 @@
 'use client'
 
-import React, { useEffect, useId, useState } from 'react'
-import { Loader2, Plus, ReceiptText } from 'lucide-react'
+import React, { useEffect, useState } from 'react'
+import { Loader2 } from 'lucide-react'
 import { BillCycle } from '@/types'
 import { BillPreset, MAX_TRANSACTION_AMOUNT } from '@/lib/constants'
+import { friendlyTransactionError } from '@/lib/errorMessages'
 import { insertRecurringBill } from '@/lib/queries'
 import { triggerRefresh } from '@/lib/realtimeEvents'
 import { useAccounts } from '@/hooks/useAccounts'
-import {
-  BillFormFields,
-  BillFormValues,
-  BillModalShell,
-  ModalCloseButton,
-} from './BillFormFields'
+import { FIXED_FOOTER_DIALOG, FormDialog, FormError } from '@/components/shared/FormDialog'
+import { Button } from '@/components/ui/button'
+import { BillFormFields, BillFormValues } from './BillFormFields'
 import { getDefaultDueDateForCycle } from './billFormHelpers'
 
 interface AddBillModalProps {
@@ -45,7 +43,6 @@ export function AddBillModal({
   onCreated,
   initialPreset,
 }: AddBillModalProps) {
-  const titleId = useId()
   const { accounts } = useAccounts()
   const [values, setValues] = useState<BillFormValues>(() =>
     buildInitialValues(initialPreset)
@@ -70,6 +67,7 @@ export function AddBillModal({
       setDueDateEdited(true)
     }
     setValues((prev) => ({ ...prev, [key]: value }))
+    setError('')
   }
 
   function handleCycleChange(nextCycle: BillCycle) {
@@ -95,7 +93,7 @@ export function AddBillModal({
       return
     }
     if (!trimmedProvider) {
-      setError('Nama penyedia / provider wajib diisi')
+      setError('Nama penyedia wajib diisi')
       return
     }
     if (!Number.isFinite(numAmount) || numAmount <= 0) {
@@ -129,65 +127,40 @@ export function AddBillModal({
       triggerRefresh()
       onCreated()
       onClose()
-    } catch (err: unknown) {
-      setError(
-        err instanceof Error ? err.message : 'Gagal menambahkan tagihan baru'
-      )
+    } catch (err) {
+      setError(friendlyTransactionError(err, 'Gagal menambahkan tagihan baru'))
     } finally {
       setLoading(false)
     }
   }
 
   return (
-    <BillModalShell open={open} onClose={onClose} titleId={titleId}>
-      {/* Header */}
-      <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800">
-        <div className="flex items-center gap-2.5">
-          <div className="h-9 w-9 rounded-2xl bg-emerald-500/10 flex items-center justify-center text-emerald-600 dark:text-emerald-400">
-            <ReceiptText className="h-5 w-5" aria-hidden="true" />
-          </div>
-          <div>
-            <h2
-              id={titleId}
-              className="text-base font-bold text-slate-900 dark:text-slate-100"
-            >
-              {initialPreset?.bill_type === 'SUBSCRIPTION'
-                ? 'Tambah Langganan Baru'
-                : 'Tambah Tagihan Baru'}
-            </h2>
-            <p className="text-xs text-slate-500 dark:text-slate-400">
-              Catat tagihan rutin, cicilan, atau langganan berkala
-            </p>
-          </div>
+    <FormDialog
+      open={open}
+      onClose={onClose}
+      busy={loading}
+      title={initialPreset?.bill_type === 'SUBSCRIPTION' ? 'Tambah langganan' : 'Tambah tagihan'}
+      description="Tagihan rutin, cicilan, atau langganan berkala"
+      className={FIXED_FOOTER_DIALOG}
+    >
+      <form onSubmit={handleSubmit} className="-mx-6 flex min-h-0 flex-1 flex-col">
+        <div className="min-h-0 flex-1 overflow-y-auto px-6 pb-5 pt-1">
+          <BillFormFields
+            values={values}
+            accounts={accounts}
+            onChange={handleChange}
+            onCycleChange={handleCycleChange}
+          />
         </div>
-        <ModalCloseButton onClose={onClose} />
-      </div>
 
-      <form onSubmit={handleSubmit} className="space-y-4">
-        <BillFormFields
-          values={values}
-          accounts={accounts}
-          error={error}
-          onChange={handleChange}
-          onCycleChange={handleCycleChange}
-          onClearError={() => setError('')}
-        />
-
-        <button
-          type="submit"
-          disabled={loading}
-          className="w-full h-11 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs flex items-center justify-center gap-2 shadow-md transition-all disabled:opacity-50 active:scale-[0.98]"
-        >
-          {loading ? (
-            <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-          ) : (
-            <>
-              <Plus className="h-4 w-4" aria-hidden="true" />
-              <span>Simpan Tagihan</span>
-            </>
-          )}
-        </button>
+        <div className="shrink-0 space-y-3 border-t border-border px-6 pt-4">
+          <FormError message={error} />
+          <Button type="submit" disabled={loading} className="h-11 w-full rounded-lg shadow-none">
+            {loading && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
+            {loading ? 'Menyimpan...' : 'Simpan tagihan'}
+          </Button>
+        </div>
       </form>
-    </BillModalShell>
+    </FormDialog>
   )
 }

@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { differenceInCalendarDays, parseISO, startOfDay } from 'date-fns'
 import { BillCycle, BillPayment, BillWithMeta, RecurringBill } from '@/types'
+import { friendlyTransactionError } from '@/lib/errorMessages'
 import { fetchBillPayments, fetchRecurringBills } from '@/lib/queries'
 import { subscribeToRefresh } from '@/lib/realtimeEvents'
 
@@ -69,7 +70,7 @@ export function useRecurringBills() {
         }))
       )
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Gagal memuat data tagihan')
+      setError(friendlyTransactionError(e, 'Tagihan gagal dimuat.'))
     } finally {
       setLoading(false)
     }

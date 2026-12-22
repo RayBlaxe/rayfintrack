@@ -1,6 +1,6 @@
 'use client'
 
-import React, { useState } from 'react'
+import { useState } from 'react'
 import { cn } from '@/lib/utils'
 
 interface ProviderLogoProps {
@@ -11,22 +11,10 @@ interface ProviderLogoProps {
 }
 
 const SIZE_MAP: Record<NonNullable<ProviderLogoProps['size']>, { box: string; text: string }> = {
-  sm: { box: 'w-9 h-9 rounded-xl', text: 'text-[11px]' },
-  md: { box: 'w-11 h-11 rounded-[14px]', text: 'text-xs' },
-  lg: { box: 'w-12 h-12 rounded-2xl', text: 'text-sm' },
+  sm: { box: 'h-9 w-9 rounded-lg', text: 'text-xs' },
+  md: { box: 'h-11 w-11 rounded-lg', text: 'text-sm' },
+  lg: { box: 'h-12 w-12 rounded-lg', text: 'text-base' },
 }
-
-const IMAGE_TILE_BASE =
-  'bg-[#FAFBFC] dark:bg-[#F3F5F8] ring-1 ring-inset ring-slate-900/[0.08] dark:ring-white/30 shadow-[0_1px_2px_rgba(15,23,42,0.06),0_2px_4px_-1px_rgba(15,23,42,0.04)] dark:shadow-[0_1px_3px_rgba(0,0,0,0.35),inset_0_1px_0_rgba(255,255,255,0.65)]'
-
-const MONOGRAM_GRADIENTS = [
-  'bg-gradient-to-br from-slate-100 to-slate-200/80 text-slate-700 ring-slate-900/10 dark:from-slate-800 dark:to-slate-900 dark:text-slate-200 dark:ring-white/15',
-  'bg-gradient-to-br from-sky-50 to-indigo-100/80 text-sky-800 ring-sky-600/15 dark:from-sky-950/90 dark:to-indigo-950/90 dark:text-sky-300 dark:ring-sky-400/20',
-  'bg-gradient-to-br from-emerald-50 to-teal-100/80 text-emerald-800 ring-emerald-600/15 dark:from-emerald-950/90 dark:to-teal-950/90 dark:text-emerald-300 dark:ring-emerald-400/20',
-  'bg-gradient-to-br from-amber-50 to-orange-100/80 text-amber-800 ring-amber-600/15 dark:from-amber-950/90 dark:to-orange-950/90 dark:text-amber-300 dark:ring-amber-400/20',
-  'bg-gradient-to-br from-violet-50 to-purple-100/80 text-violet-800 ring-violet-600/15 dark:from-violet-950/90 dark:to-purple-950/90 dark:text-violet-300 dark:ring-violet-400/20',
-  'bg-gradient-to-br from-rose-50 to-pink-100/80 text-rose-800 ring-rose-600/15 dark:from-rose-950/90 dark:to-pink-950/90 dark:text-rose-300 dark:ring-rose-400/20',
-] as const
 
 function resolveProviderLogo(provider: string): string | null {
   const norm = (provider || '').toUpperCase().trim()
@@ -76,15 +64,6 @@ function getMonogram(value: string): string {
   return tokens[0].slice(0, 2)
 }
 
-function getMonogramPalette(value: string): string {
-  const norm = (value || '').toUpperCase().trim()
-  let hash = 0
-  for (let i = 0; i < norm.length; i += 1) {
-    hash = (hash * 31 + norm.charCodeAt(i)) >>> 0
-  }
-  return MONOGRAM_GRADIENTS[hash % MONOGRAM_GRADIENTS.length]
-}
-
 export function ProviderLogo({
   provider,
   label,
@@ -99,10 +78,10 @@ export function ProviderLogo({
   if (resolvedSrc && failedSrc !== resolvedSrc) {
     return (
       <div
+        // White in both themes: several brand marks are black or dark blue
         className={cn(
-          'relative inline-flex shrink-0 items-center justify-center overflow-hidden p-1.5 select-none',
+          'inline-flex shrink-0 select-none items-center justify-center overflow-hidden border border-border bg-white p-1.5',
           sizeToken.box,
-          IMAGE_TILE_BASE,
           className
         )}
       >
@@ -125,11 +104,9 @@ export function ProviderLogo({
       role="img"
       aria-label={displayName}
       className={cn(
-        'inline-flex shrink-0 items-center justify-center overflow-hidden ring-1 ring-inset font-bold tracking-tight select-none',
-        'shadow-[0_1px_2px_rgba(15,23,42,0.05)] dark:shadow-[0_1px_3px_rgba(0,0,0,0.3)]',
+        'inline-flex shrink-0 select-none items-center justify-center overflow-hidden border border-border bg-surface-2 font-semibold text-muted-foreground',
         sizeToken.box,
         sizeToken.text,
-        getMonogramPalette(provider || displayName),
         className
       )}
     >

@@ -1,19 +1,18 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { Input } from '@/components/ui/input'
+import { Loader2 } from 'lucide-react'
+import { FIELD_CLASS, FormDialog, FormError, FormField } from '@/components/shared/FormDialog'
+import { Button } from '@/components/ui/button'
+import { showToast } from '@/components/ui/toast'
 import { Goal, GoalCategory } from '@/types'
 import { GOAL_CATEGORY_EMOJI, GOAL_CATEGORY_LABELS, MAX_TRANSACTION_AMOUNT } from '@/lib/constants'
+import { friendlyTransactionError } from '@/lib/errorMessages'
 import { insertGoal, updateGoal } from '@/lib/queries'
 import { formatRupiah, formatAmountInput, extractDigits } from '@/lib/formatters'
-import { showToast } from '@/components/ui/toast'
+import { cn } from '@/lib/utils'
 
 const CATEGORIES: GoalCategory[] = ['EMERGENCY', 'ASSET', 'DREAM', 'EDUCATION', 'TRAVEL', 'OTHER']
-
-const DEFAULT_ICONS: Record<GoalCategory, string> = {
-  EMERGENCY: '🛡️', ASSET: '🏠', DREAM: '✨', EDUCATION: '🎓', TRAVEL: '✈️', OTHER: '🎯',
-}
 
 function todayStr(): string {
   return new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Jakarta' })
@@ -35,6 +34,8 @@ export function AddGoalModal({ open, onClose, onCreated, goal }: Props) {
   const [category, setCategory] = useState<GoalCategory>('DREAM')
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
+
+  const savedAmount = Number(goal?.current_amount || 0)
 
   // Prefill (or reset) whenever the modal opens or the target goal changes.
   useEffect(() => {
@@ -70,25 +71,25 @@ export function AddGoalModal({ open, onClose, onCreated, goal }: Props) {
       return
     }
     if (deadline && deadline < todayStr() && !isEdit) {
-      setError('Deadline tidak boleh tanggal yang sudah lewat.')
+      setError('Tenggat tidak boleh tanggal yang sudah lewat.')
       return
     }
-    if (isEdit && goal && amt < Number(goal.current_amount || 0)) {
-      setError(`Target tidak boleh lebih kecil dari jumlah terkumpul (${formatRupiah(Number(goal.current_amount || 0))}).`)
+    if (isEdit && amt < savedAmount) {
+      setError(`Target tidak boleh lebih kecil dari jumlah terkumpul (${formatRupiah(savedAmount)}).`)
       return
     }
 
     setSaving(true)
     setError('')
     try {
-      if (isEdit && goal) {
+      if (goal) {
         await updateGoal(goal.id, {
           title: title.trim(),
           target_amount: amt,
           deadline: deadline || null,
           category,
-          icon: DEFAULT_ICONS[category] ?? goal.icon ?? '🎯',
-          is_achieved: Number(goal.current_amount || 0) >= amt,
+          icon: GOAL_CATEGORY_EMOJI[category] ?? goal.icon ?? '🎯',
+          is_achieved: savedAmount >= amt,
         })
         showToast('Target tabungan diperbarui')
       } else {
@@ -98,102 +99,100 @@ export function AddGoalModal({ open, onClose, onCreated, goal }: Props) {
           current_amount: 0,
           deadline: deadline || undefined,
           category,
-          icon: DEFAULT_ICONS[category],
+          icon: GOAL_CATEGORY_EMOJI[category],
         })
         showToast('Target tabungan dibuat')
       }
-      setTitle(''); setTargetDigits(''); setDeadline(''); setCategory('DREAM')
       onCreated()
       onClose()
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'Gagal menyimpan goal.')
+    } catch (err) {
+      setError(friendlyTransactionError(err, 'Gagal menyimpan target.'))
     } finally {
       setSaving(false)
     }
   }
 
   return (
-    <Dialog open={open} onOpenChange={v => !v && onClose()}>
-      <DialogContent className="max-w-sm">
-        <DialogHeader>
-          <DialogTitle className="text-slate-900 dark:text-slate-50 font-bold">
-            {isEdit ? 'Edit Target Tabungan' : 'Tambah Target Tabungan'}
-          </DialogTitle>
-        </DialogHeader>
-        <form onSubmit={handleSubmit} className="space-y-4">
-          {/* Category */}
-          <div>
-            <p className="text-slate-700 dark:text-slate-300 font-semibold text-xs mb-2">Kategori Target</p>
-            <div className="flex gap-2 flex-wrap">
-              {CATEGORIES.map(c => {
-                const selected = category === c
-                return (
-                  <button
-                    key={c}
-                    type="button"
-                    onClick={() => setCategory(c)}
-                    className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs transition-all ${
-                      selected
-                        ? 'bg-emerald-500/10 dark:bg-emerald-950/40 border-2 border-emerald-600 dark:border-emerald-400 text-emerald-800 dark:text-emerald-200 font-bold'
-                        : 'bg-slate-50 dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
-                    }`}
-                  >
-                    {GOAL_CATEGORY_EMOJI[c]} {GOAL_CATEGORY_LABELS[c]}
-                  </button>
-                )
-              })}
-            </div>
-          </div>
+    <FormDialog
+      open={open}
+      onClose={onClose}
+      busy={saving}
+      title={isEdit ? 'Edit target' : 'Tambah target'}
+      description="Tentukan nominal yang ingin dikumpulkan dan tenggatnya"
+    >
+      <form onSubmit={handleSubmit} className="space-y-4">
+        <FormField label="Nama target">
+          <input
+            name="title"
+            type="text"
+            value={title}
+            onChange={(e) => {
+              setTitle(e.target.value)
+              if (error) setError('')
+            }}
+            placeholder="Contoh: Rumah impian, dana darurat"
+            maxLength={80}
+            className={FIELD_CLASS}
+          />
+        </FormField>
 
-          <div>
-            <p className="text-slate-700 dark:text-slate-300 font-semibold text-xs mb-1.5">Nama Target</p>
-            <Input
-              value={title}
-              onChange={e => { setTitle(e.target.value); if (error) setError('') }}
-              placeholder="Contoh: Rumah impian, Dana darurat..."
-              maxLength={80}
-            />
-          </div>
+        <FormField
+          label="Target nominal (Rp)"
+          hint={savedAmount > 0 ? `Terkumpul saat ini ${formatRupiah(savedAmount)}` : undefined}
+        >
+          <input
+            name="target_amount"
+            type="text"
+            inputMode="numeric"
+            autoComplete="off"
+            value={formatAmountInput(targetDigits)}
+            onChange={(e) => {
+              setTargetDigits(extractDigits(e.target.value).slice(0, 13))
+              if (error) setError('')
+            }}
+            placeholder="30.000.000"
+            className={cn(FIELD_CLASS, 'font-semibold tabular-nums')}
+          />
+        </FormField>
 
-          <div>
-            <p className="text-slate-700 dark:text-slate-300 font-semibold text-xs mb-1.5">Target Nominal (Rp)</p>
-            <Input
-              value={formatAmountInput(targetDigits)}
-              onChange={e => {
-                setTargetDigits(extractDigits(e.target.value).slice(0, 13))
-                if (error) setError('')
-              }}
-              placeholder="30.000.000"
-              inputMode="numeric"
-            />
-            {isEdit && goal && Number(goal.current_amount || 0) > 0 && (
-              <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
-                Terkumpul saat ini: {formatRupiah(Number(goal.current_amount))}
-              </p>
-            )}
-          </div>
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <FormField label="Kategori">
+            <select
+              name="category"
+              value={category}
+              onChange={(e) => setCategory(e.target.value as GoalCategory)}
+              className={FIELD_CLASS}
+            >
+              {CATEGORIES.map((c) => (
+                <option key={c} value={c}>
+                  {GOAL_CATEGORY_EMOJI[c]} {GOAL_CATEGORY_LABELS[c]}
+                </option>
+              ))}
+            </select>
+          </FormField>
 
-          <div>
-            <p className="text-slate-700 dark:text-slate-300 font-semibold text-xs mb-1.5">Deadline (opsional)</p>
-            <Input
+          <FormField label="Tenggat (opsional)">
+            <input
+              name="deadline"
               type="date"
               value={deadline}
               min={isEdit ? undefined : todayStr()}
-              onChange={e => { setDeadline(e.target.value); if (error) setError('') }}
+              onChange={(e) => {
+                setDeadline(e.target.value)
+                if (error) setError('')
+              }}
+              className={cn(FIELD_CLASS, 'tabular-nums')}
             />
-          </div>
+          </FormField>
+        </div>
 
-          {error && <p role="alert" className="text-red-600 dark:text-red-400 text-xs font-semibold">{error}</p>}
+        <FormError message={error} />
 
-          <button
-            type="submit"
-            disabled={saving}
-            className="w-full py-3 rounded-2xl bg-emerald-600 hover:bg-emerald-700 dark:bg-emerald-500 dark:hover:bg-emerald-400 text-white dark:text-slate-950 font-bold text-sm shadow-md transition-all active:scale-[0.99] disabled:opacity-50"
-          >
-            {saving ? 'Menyimpan...' : isEdit ? 'Simpan Perubahan' : 'Simpan Target 🎯'}
-          </button>
-        </form>
-      </DialogContent>
-    </Dialog>
+        <Button type="submit" disabled={saving} className="h-11 w-full rounded-lg shadow-none">
+          {saving && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
+          {saving ? 'Menyimpan...' : isEdit ? 'Simpan perubahan' : 'Simpan target'}
+        </Button>
+      </form>
+    </FormDialog>
   )
 }

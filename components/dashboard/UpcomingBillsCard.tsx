@@ -4,18 +4,21 @@ import { useMemo } from 'react'
 import Link from 'next/link'
 import { ReceiptText } from 'lucide-react'
 import { useRecurringBills } from '@/hooks/useRecurringBills'
-import { getDueBadgeMeta } from '@/components/bills/BillCard'
+import { getDueStatus } from '@/components/bills/BillCard'
 import { ProviderLogo } from '@/components/bills/ProviderLogo'
 import { EmptyState, ErrorBanner } from '@/components/shared/StateFeedback'
 import { Skeleton } from '@/components/ui/skeleton'
-import { formatRupiah } from '@/lib/formatters'
+import { formatDateShort, formatRupiah } from '@/lib/formatters'
 import { cn } from '@/lib/utils'
 import type { BillWithMeta } from '@/types'
 
-function dueTone(bill: BillWithMeta): string {
-  if (bill.isOverdue) return 'font-medium text-expense'
-  if (bill.daysUntilDue <= 7) return 'font-medium text-warning'
-  return 'text-muted-foreground'
+function DueLabel({ bill }: { bill: BillWithMeta }) {
+  const status = getDueStatus(bill)
+  return (
+    <span className={cn('block text-xs tabular-nums', status ? ['font-medium', status.className] : 'text-muted-foreground')}>
+      {status?.label ?? formatDateShort(bill.due_date.slice(0, 10))}
+    </span>
+  )
 }
 
 export function UpcomingBillsCard() {
@@ -81,9 +84,7 @@ export function UpcomingBillsCard() {
                 <ProviderLogo provider={bill.provider} label={bill.name} size="sm" />
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-sm font-medium text-foreground">{bill.name}</span>
-                  <span className={cn('block text-xs tabular-nums', dueTone(bill))}>
-                    {getDueBadgeMeta(bill).label}
-                  </span>
+                  <DueLabel bill={bill} />
                 </span>
                 <span className="shrink-0 text-sm font-semibold tabular-nums text-foreground">
                   {formatRupiah(bill.amount)}

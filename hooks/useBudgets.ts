@@ -1,20 +1,27 @@
 'use client'
 
-import { useCallback, useEffect, useState } from 'react'
-import { Budget, BudgetWithSpending } from '@/types'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { BudgetWithSpending } from '@/types'
 import { fetchBudgets, fetchCategorySpending } from '@/lib/queries'
 import { subscribeToRefresh } from '@/lib/realtimeEvents'
+import { friendlyTransactionError } from '@/lib/errorMessages'
 import { getMonthYearKey, getStartOfMonth, getEndOfMonth } from '@/lib/formatters'
 
 export function useBudgets(date: Date) {
   const [budgets, setBudgets] = useState<BudgetWithSpending[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
+  // Month the current `budgets` belong to. `loading` only covers the first
+  // fetch, so after a month change this tells consumers the rows are still old.
+  const [loadedMonth, setLoadedMonth] = useState<string | null>(null)
+  const latestRequest = useRef(0)
 
   const load = useCallback(async () => {
+    const request = ++latestRequest.current
+    const isStale = () => request !== latestRequest.current
+    const monthYear = getMonthYearKey(date)
     try {
       setError(null)
-      const monthYear = getMonthYearKey(date)
       const startDate = getStartOfMonth(date)
       const endDate = getEndOfMonth(date)
 
@@ -22,6 +29,8 @@ export function useBudgets(date: Date) {
         fetchBudgets(monthYear),
         fetchCategorySpending(startDate, endDate),
       ])
+      // A slower response for a previously selected month must not win.
+      if (isStale()) return
 
       const enriched: BudgetWithSpending[] = rawBudgets.map((b) => {
         const spent = spending[b.category] ?? 0
@@ -31,10 +40,12 @@ export function useBudgets(date: Date) {
       })
 
       setBudgets(enriched.sort((a, b) => b.pct - a.pct))
+      setLoadedMonth(monthYear)
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Failed to load budgets')
+      if (isStale()) return
+      setError(friendlyTransactionError(e, 'Anggaran gagal dimuat.'))
     } finally {
-      setLoading(false)
+      if (!isStale()) setLoading(false)
     }
   }, [date])
 
@@ -44,5 +55,8 @@ export function useBudgets(date: Date) {
     return unsub
   }, [load])
 
-  return { budgets, loading, error, refetch: load }
+  /** True until the requested month has loaded, so it stays true after an error; check `error` first. */
+  const monthPending = loading || loadedMonth !== getMonthYearKey(date)
+
+  return { budgets, loading, monthPending, error, refetch: load }
 }

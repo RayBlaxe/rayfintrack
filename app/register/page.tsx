@@ -1,10 +1,14 @@
 'use client'
 
 import { useState, Suspense } from 'react'
-import { motion } from 'framer-motion'
-import { ArrowRight, User, Lock, Loader2, Database, Ticket } from 'lucide-react'
+import { Loader2 } from 'lucide-react'
 import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
+import { AuthCard } from '@/components/auth/AuthCard'
+import { FIELD_CLASS, FormError, FormField } from '@/components/shared/FormDialog'
+import { Button } from '@/components/ui/button'
+import { Skeleton } from '@/components/ui/skeleton'
+import { friendlyTransactionError } from '@/lib/errorMessages'
 import { getSupabaseClient } from '@/lib/supabase/client'
 
 function RegisterForm() {
@@ -117,7 +121,7 @@ function RegisterForm() {
       if (err.message?.includes('supabaseKey')) {
         setError('Konfigurasi Supabase telah diperbarui. Harap restart terminal dev server Anda (Ctrl+C lalu bun dev / npm run dev) dan coba lagi.')
       } else {
-        setError(err.message || 'Gagal mendaftar')
+        setError(friendlyTransactionError(err, 'Gagal mendaftar'))
       }
       setIsLoading(false)
       setStep(1)
@@ -126,155 +130,109 @@ function RegisterForm() {
 
   return (
     <form onSubmit={handleRegister} className="space-y-4">
-      <div className="space-y-1.5">
-        <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">Username Baru</label>
-        <div className="relative flex items-center">
-          <div className="absolute left-3.5 text-slate-400 pointer-events-none">
-            <User className="h-4 w-4" />
-          </div>
-          <input
-            type="text"
-            value={username}
-            onChange={(e) => {
-              setUsername(e.target.value)
-              if (error) setError('')
-            }}
-            placeholder="Contoh: alex, rani, atau nama kamu"
-            className="w-full h-12 pl-10 pr-4 bg-slate-50 dark:bg-slate-900/80 border border-slate-300 dark:border-slate-700 rounded-2xl text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:border-emerald-600 dark:focus:border-emerald-400 focus:ring-2 focus:ring-emerald-600/20 transition-all font-medium"
-            autoFocus
-            required
-          />
-        </div>
-      </div>
+      <FormField label="Username">
+        <input
+          name="username"
+          type="text"
+          value={username}
+          onChange={(e) => {
+            setUsername(e.target.value)
+            if (error) setError('')
+          }}
+          placeholder="Contoh: alex"
+          autoComplete="username"
+          autoCapitalize="none"
+          spellCheck={false}
+          className={FIELD_CLASS}
+          autoFocus
+          required
+        />
+      </FormField>
 
-      <div className="space-y-1.5">
-        <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">Password</label>
-        <div className="relative flex items-center">
-          <div className="absolute left-3.5 text-slate-400 pointer-events-none">
-            <Lock className="h-4 w-4" />
-          </div>
-          <input
-            type="password"
-            value={password}
-            onChange={(e) => {
-              setPassword(e.target.value)
-              if (error) setError('')
-            }}
-            placeholder="Minimal 6 karakter"
-            className="w-full h-12 pl-10 pr-4 bg-slate-50 dark:bg-slate-900/80 border border-slate-300 dark:border-slate-700 rounded-2xl text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:border-emerald-600 dark:focus:border-emerald-400 focus:ring-2 focus:ring-emerald-600/20 transition-all font-medium"
-            required
-          />
-        </div>
-      </div>
+      <FormField label="Password">
+        <input
+          name="password"
+          type="password"
+          value={password}
+          onChange={(e) => {
+            setPassword(e.target.value)
+            if (error) setError('')
+          }}
+          placeholder="Minimal 6 karakter"
+          autoComplete="new-password"
+          className={FIELD_CLASS}
+          required
+        />
+      </FormField>
 
-      <div className="space-y-1.5">
-        <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">Konfirmasi Password</label>
-        <div className="relative flex items-center">
-          <div className="absolute left-3.5 text-slate-400 pointer-events-none">
-            <Lock className="h-4 w-4" />
-          </div>
-          <input
-            type="password"
-            value={confirmPassword}
-            onChange={(e) => {
-              setConfirmPassword(e.target.value)
-              if (error) setError('')
-            }}
-            placeholder="Ulangi password"
-            className="w-full h-12 pl-10 pr-4 bg-slate-50 dark:bg-slate-900/80 border border-slate-300 dark:border-slate-700 rounded-2xl text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:border-emerald-600 dark:focus:border-emerald-400 focus:ring-2 focus:ring-emerald-600/20 transition-all font-medium"
-            required
-          />
-        </div>
-      </div>
+      <FormField label="Konfirmasi password">
+        <input
+          name="confirm_password"
+          type="password"
+          value={confirmPassword}
+          onChange={(e) => {
+            setConfirmPassword(e.target.value)
+            if (error) setError('')
+          }}
+          placeholder="Ulangi password"
+          autoComplete="new-password"
+          className={FIELD_CLASS}
+          required
+        />
+      </FormField>
 
-      <div className="space-y-1.5">
-        <label htmlFor="invite-code" className="text-xs font-semibold text-slate-700 dark:text-slate-300">Kode Undangan</label>
-        <div className="relative flex items-center">
-          <div className="absolute left-3.5 text-slate-400 pointer-events-none">
-            <Ticket className="h-4 w-4" />
-          </div>
-          <input
-            id="invite-code"
-            type="text"
-            value={inviteCode}
-            onChange={(e) => {
-              setInviteCode(e.target.value)
-              if (error) setError('')
-            }}
-            placeholder="Isi jika kamu punya kode undangan"
-            autoComplete="off"
-            className="w-full h-12 pl-10 pr-4 bg-slate-50 dark:bg-slate-900/80 border border-slate-300 dark:border-slate-700 rounded-2xl text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:border-emerald-600 dark:focus:border-emerald-400 focus:ring-2 focus:ring-emerald-600/20 transition-all font-medium"
-          />
-        </div>
-      </div>
+      <FormField label="Kode undangan">
+        <input
+          name="invite_code"
+          type="text"
+          value={inviteCode}
+          onChange={(e) => {
+            setInviteCode(e.target.value)
+            if (error) setError('')
+          }}
+          placeholder="Isi jika kamu punya kode undangan"
+          autoComplete="off"
+          className={FIELD_CLASS}
+        />
+      </FormField>
 
-      {error && <p className="text-[11px] font-semibold text-red-600 dark:text-red-400">{error}</p>}
+      <FormError message={error} />
 
-      <button
-        type="submit"
-        disabled={isLoading}
-        className="w-full h-12 rounded-2xl bg-emerald-600 hover:bg-emerald-700 dark:bg-emerald-500 dark:hover:bg-emerald-400 active:scale-[0.98] disabled:opacity-50 text-white dark:text-slate-950 font-bold text-sm flex items-center justify-center gap-2 transition-all shadow-md"
-      >
-        {isLoading ? (
-          <div className="flex items-center gap-2">
-            <Loader2 className="h-4 w-4 animate-spin" />
-            <span className="text-xs">
-              {step === 2 ? 'Mendaftarkan User...' : 'Menyiapkan Buku Kas...'}
-            </span>
-          </div>
-        ) : (
-          <>
-            <span>Buat Akun & Masuk</span>
-            <ArrowRight className="h-4 w-4" />
-          </>
-        )}
-      </button>
+      <Button type="submit" disabled={isLoading} className="h-11 w-full rounded-lg shadow-none">
+        {isLoading && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
+        {!isLoading ? 'Buat akun' : step === 3 ? 'Menyiapkan buku kas...' : 'Mendaftarkan akun...'}
+      </Button>
 
-      <div className="pt-2 text-center text-xs text-slate-500 dark:text-slate-400">
+      <p className="text-center text-sm text-muted-foreground">
         Sudah punya akun?{' '}
-        <Link href="/login" className="font-semibold text-emerald-600 dark:text-emerald-400 hover:underline">
+        <Link href="/login" className="font-semibold text-primary underline-offset-4 hover:underline">
           Masuk di sini
         </Link>
-      </div>
+      </p>
     </form>
+  )
+}
+
+function RegisterFormSkeleton() {
+  return (
+    <div className="space-y-4" aria-busy="true" aria-label="Memuat formulir">
+      {[0, 1, 2, 3].map((i) => (
+        <div key={i} className="space-y-1.5">
+          <Skeleton className="h-4 w-24" />
+          <Skeleton className="h-11 w-full rounded-lg" />
+        </div>
+      ))}
+      <Skeleton className="h-11 w-full rounded-lg" />
+    </div>
   )
 }
 
 export default function RegisterPage() {
   return (
-    <div className="min-h-screen flex flex-col justify-center px-6 py-12 relative overflow-hidden bg-slate-50 dark:bg-[#06090E] transition-colors">
-      <div className="absolute -top-24 -left-24 w-72 h-72 bg-emerald-500/10 rounded-full blur-3xl pointer-events-none" />
-      <div className="absolute -bottom-24 -right-24 w-72 h-72 bg-emerald-500/10 rounded-full blur-3xl pointer-events-none" />
-
-      <motion.div
-        initial={{ opacity: 0, y: 20 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.5 }}
-        className="w-full max-w-sm mx-auto space-y-8 relative z-10"
-      >
-        <div className="text-center space-y-3">
-          <div className="inline-flex items-center justify-center h-16 w-16 rounded-3xl bg-emerald-500/10 dark:bg-emerald-950/40 border border-emerald-500/25 shadow-md">
-            <Database className="h-8 w-8 text-emerald-700 dark:text-emerald-400" />
-          </div>
-          <div>
-            <h1 className="text-2xl font-black tracking-tight text-slate-900 dark:text-slate-50 flex items-center justify-center gap-2">
-              Registrasi <span className="text-emerald-600 dark:text-emerald-400">RayFin</span>
-            </h1>
-            <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 font-medium">Buku Kas Personal dengan Isolasi Data Penuh</p>
-          </div>
-        </div>
-
-        <div className="bg-white dark:bg-[#0B0F17] border border-slate-200/90 dark:border-slate-800 rounded-3xl p-6 shadow-xl space-y-6 transition-colors">
-          <div className="space-y-1">
-            <h2 className="text-base font-bold text-slate-900 dark:text-slate-50">Akun Baru 🚀</h2>
-            <p className="text-xs text-slate-500 dark:text-slate-400">Username unik akan menjadi identitas buku kas kamu.</p>
-          </div>
-
-          <Suspense fallback={<div className="text-center py-4 text-xs text-slate-400">Memuat formulir...</div>}>
-            <RegisterForm />
-          </Suspense>
-        </div>
-      </motion.div>
-    </div>
+    <AuthCard title="Buat akun" description="Username ini jadi identitas buku kasmu dan dipakai untuk masuk.">
+      <Suspense fallback={<RegisterFormSkeleton />}>
+        <RegisterForm />
+      </Suspense>
+    </AuthCard>
   )
 }

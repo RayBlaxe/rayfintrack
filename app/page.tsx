@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useMemo, useRef } from 'react'
+import { useEffect, useState, useMemo, useRef } from 'react'
 import { useReducedMotion } from 'framer-motion'
 import { RealtimeProvider } from '@/components/dashboard/RealtimeProvider'
 import { DashboardHeader } from '@/components/dashboard/DashboardHeader'
@@ -9,7 +9,7 @@ import { DailyBudgetCard } from '@/components/dashboard/DailyBudgetCard'
 import { NeedsWantsSavings } from '@/components/dashboard/NeedsWantsSavings'
 import { UpcomingBillsCard } from '@/components/dashboard/UpcomingBillsCard'
 import { CalendarHeatmap } from '@/components/dashboard/CalendarHeatmap'
-import { HealthScore } from '@/components/dashboard/HealthScore'
+import { HEALTH_SCORE_ANCHOR, HealthScore } from '@/components/dashboard/HealthScore'
 import { RecentTransactions } from '@/components/dashboard/RecentTransactions'
 import { MonthPicker } from '@/components/shared/MonthPicker'
 import { DashboardSkeleton, ErrorBanner } from '@/components/shared/StateFeedback'
@@ -233,6 +233,14 @@ export default function DashboardPage() {
 
   const isInitialLoading = accountsLoading || budgetsLoading || transactionsLoading
   const loadError = accountsError || budgetsError || transactionsError || dailyExpensesError
+
+  // The profile links to the score card, which only exists once the data is in. The hash
+  // is dropped after use so that changing the month doesn't scroll down again.
+  useEffect(() => {
+    if (isInitialLoading || window.location.hash !== `#${HEALTH_SCORE_ANCHOR}`) return
+    document.getElementById(HEALTH_SCORE_ANCHOR)?.scrollIntoView()
+    window.history.replaceState(null, '', window.location.pathname)
+  }, [isInitialLoading])
 
   return (
     <RealtimeProvider>

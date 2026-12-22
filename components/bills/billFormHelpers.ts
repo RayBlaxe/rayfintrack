@@ -1,6 +1,5 @@
 import { addMonths, addQuarters, addWeeks, addYears, format, parseISO } from 'date-fns'
 import { BillCycle, BillStatus } from '@/types'
-import { formatRupiah } from '@/lib/formatters'
 
 export const PROVIDER_PRESET_OPTIONS = [
   'PLN',
@@ -53,17 +52,6 @@ export function getDefaultDueDateForCycle(cycle: BillCycle): string {
     case 'ONE_TIME':
       return format(today, 'yyyy-MM-dd')
   }
-}
-
-export function extractAmountDigits(raw: string): string {
-  return raw.replace(/\D/g, '')
-}
-
-export function formatAmountDigits(digits: string): string {
-  if (!digits) return ''
-  const num = Number(digits)
-  if (!Number.isFinite(num)) return ''
-  return formatRupiah(num).replace(/^Rp[\s\u00A0]*/i, '')
 }
 
 export function numberToAmountDigits(amount: number | null | undefined): string {
