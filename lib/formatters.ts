@@ -47,6 +47,12 @@ export function formatRupiahUltraCompact(amount: number): string {
   return `${amount < 0 ? '-' : ''}${compactMagnitude(Math.abs(amount))}`
 }
 
+/** Whole percentage. A share above zero never reads as "0%". */
+export function formatPercent(value: number): string {
+  if (value > 0 && value < 1) return '<1%'
+  return `${Math.round(value)}%`
+}
+
 export function formatDate(dateStr: string): string {
   const d = new Date(dateStr + 'T00:00:00')
   return d.toLocaleDateString('id-ID', {
@@ -72,6 +78,14 @@ export function formatDayLabel(dateStr: string): string {
     weekday: 'short', day: 'numeric', month: 'short',
     timeZone: 'Asia/Jakarta',
   })
+}
+
+/** Inclusive range of YYYY-MM-DD dates: "1–22 Des 2026", "1 Okt–22 Des 2026". */
+export function formatDateRange(start: string, end: string): string {
+  return new Intl.DateTimeFormat('id-ID', {
+    day: 'numeric', month: 'short', year: 'numeric',
+    timeZone: 'UTC',
+  }).formatRange(new Date(`${start}T00:00:00Z`), new Date(`${end}T00:00:00Z`))
 }
 
 export function formatMonthYear(date: Date): string {

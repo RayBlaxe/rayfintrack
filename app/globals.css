@@ -36,6 +36,16 @@
   --color-hero-expense: var(--hero-expense);
   --color-hero-warning: var(--hero-warning);
 
+  /* Categorical chart series: identity only, never good/bad. Neighbours in this
+     order stay distinguishable with color blindness, so keep the order. */
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+  --color-chart-6: var(--chart-6);
+  --color-chart-other: var(--chart-other);
+
   /* Typography — Inter is loaded by next/font in app/layout.tsx.
      Amounts use font-sans + `tabular-nums`, never font-mono. */
   --font-sans: var(--font-inter), system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
@@ -119,6 +129,14 @@
   --hero-muted: #B6CBCB;
   --hero-expense: #FDA4AF;
   --hero-warning: #FCD34D;
+
+  --chart-1: #257DE0;
+  --chart-2: #F47230;
+  --chart-3: #00B894;
+  --chart-4: #F2A600;
+  --chart-5: #EE7FAC;
+  --chart-6: #008A17;
+  --chart-other: #94A3B8;
 }
 
 /* ── Dark Mode (Rich Obsidian & High-Contrast Emerald) ──── */
@@ -151,6 +169,14 @@
   --info: #60A5FA;
   --hero: #0F2F33;
   --hero-accent: #CCFF00;
+
+  --chart-1: #338CED;
+  --chart-2: #E76624;
+  --chart-3: #00A888;
+  --chart-4: #D28E05;
+  --chart-5: #E24D8B;
+  --chart-6: #0AAC23;
+  --chart-other: #64748B;
 }
 
 /* ── Base Layer ─────────────────────────────────────────── */

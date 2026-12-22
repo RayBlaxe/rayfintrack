@@ -1,6 +1,7 @@
 'use client'
 
-import { useState, useMemo } from 'react'
+import { Suspense, useState, useMemo } from 'react'
+import { useSearchParams } from 'next/navigation'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { MonthPicker } from '@/components/shared/MonthPicker'
 import { StatRow } from '@/components/shared/StatRow'
@@ -18,7 +19,9 @@ import { TransactionList } from '@/components/transactions/TransactionList'
 import {
   DEFAULT_FILTERS,
   applyTransactionFilters,
+  filtersFromParams,
   getActiveFilters,
+  monthFromParams,
   type TransactionFilters,
 } from '@/components/transactions/transactionFilters'
 import { ExportModal } from '@/components/transactions/ExportModal'
@@ -27,13 +30,51 @@ import { Download, Plus, Receipt, RotateCcw, Search } from 'lucide-react'
 /** Rows rendered at first and added by each "Muat lebih banyak". */
 const PAGE_SIZE = 50
 
+const PAGE_TITLE = 'Transaksi'
+const PAGE_DESCRIPTION = 'Cari, filter, edit, atau unduh laporan'
+
 export default function TransactionsPage() {
-  const [date, setDate] = useState(new Date())
+  return (
+    // useSearchParams needs a boundary for the static build.
+    <Suspense fallback={<TransactionsFallback />}>
+      <TransactionsRoute />
+    </Suspense>
+  )
+}
+
+function TransactionsFallback() {
+  return (
+    <div className="flex flex-col gap-6">
+      <PageHeader title={PAGE_TITLE} description={PAGE_DESCRIPTION} />
+      <ListSkeleton rows={6} />
+    </div>
+  )
+}
+
+/** ?type=, ?category= and ?month= set the starting filters; following another link starts over. */
+function TransactionsRoute() {
+  const params = useSearchParams()
+  return (
+    <TransactionsView
+      key={params.toString()}
+      initialDate={monthFromParams(params)}
+      initialFilters={filtersFromParams(params)}
+    />
+  )
+}
+
+interface ViewProps {
+  initialDate: Date
+  initialFilters: TransactionFilters
+}
+
+function TransactionsView({ initialDate, initialFilters }: ViewProps) {
+  const [date, setDate] = useState(initialDate)
   const { transactions, monthPending, error, refetch } = useTransactions({ date, limit: 5000 })
   const { accounts } = useAccounts()
   const { emojiMap } = useCategories()
   const [showExportModal, setShowExportModal] = useState(false)
-  const [filters, setFilters] = useState<TransactionFilters>(DEFAULT_FILTERS)
+  const [filters, setFilters] = useState<TransactionFilters>(initialFilters)
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE)
   const openQuickAdd = useQuickAdd()
 
@@ -70,8 +111,8 @@ export default function TransactionsPage() {
     <RealtimeProvider>
       <div className="flex flex-col gap-6">
         <PageHeader
-          title="Transaksi"
-          description="Cari, filter, edit, atau unduh laporan"
+          title={PAGE_TITLE}
+          description={PAGE_DESCRIPTION}
           actions={
             <>
               {/* Below lg the dock's + button does this */}

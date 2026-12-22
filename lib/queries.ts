@@ -140,6 +140,19 @@ export async function fetchBudgets(monthYear: string): Promise<Budget[]> {
   return data ?? []
 }
 
+/** Sum of category budgets per month (YYYY-MM). Months without a budget are left out. */
+export async function fetchBudgetTotalsByMonth(months: string[]): Promise<Record<string, number>> {
+  const sb = getSupabaseClient()
+  const { data, error } = await sb
+    .from('budgets').select('month_year, limit_amount').in('month_year', months)
+  if (error) throw error
+  const totals: Record<string, number> = {}
+  for (const row of data ?? []) {
+    totals[row.month_year] = (totals[row.month_year] ?? 0) + (Number(row.limit_amount) || 0)
+  }
+  return totals
+}
+
 export async function insertBudget(budget: {
   month_year: string
   category: string

@@ -1,5 +1,6 @@
 import type { FlowType, Transaction } from '@/types'
 import { FLOW_LABELS, accountLabel } from '@/components/transactions/transactionDisplay'
+import { getMonthYearKey, resolveMonthDate } from '@/lib/formatters'
 
 export type TransactionSort = 'DATE_DESC' | 'DATE_ASC' | 'AMOUNT_DESC'
 
@@ -18,6 +19,30 @@ export const DEFAULT_FILTERS: TransactionFilters = {
   category: 'ALL',
   account: 'ALL',
   sort: 'DATE_DESC',
+}
+
+/** Filters from the /transactions query string: ?type=EXPENSE&category=Belanja. Unknown types are ignored. */
+export function filtersFromParams(params: Pick<URLSearchParams, 'get'>): TransactionFilters {
+  const type = params.get('type')
+  return {
+    ...DEFAULT_FILTERS,
+    flow: type && Object.keys(FLOW_LABELS).includes(type) ? type : DEFAULT_FILTERS.flow,
+    category: params.get('category') || DEFAULT_FILTERS.category,
+  }
+}
+
+/** The month in ?month=YYYY-MM; today when it is missing, malformed or in the future. */
+export function monthFromParams(params: Pick<URLSearchParams, 'get'>): Date {
+  const now = new Date()
+  const month = params.get('month') ?? ''
+  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month) || month > getMonthYearKey(now)) return now
+  const [year, index] = month.split('-').map(Number)
+  return resolveMonthDate(year, index - 1, now)
+}
+
+/** Link to one month of a category's expenses. The page shows a single month at a time. */
+export function categoryExpensesHref(category: string, month: string): string {
+  return `/transactions?${new URLSearchParams({ type: 'EXPENSE', category, month })}`
 }
 
 export interface ActiveFilter {
