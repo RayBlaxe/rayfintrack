@@ -63,6 +63,17 @@ export function formatDateShort(dateStr: string): string {
   })
 }
 
+/** Heading for a day of transactions: "Hari ini", "Kemarin" or "Sen, 21 Des". */
+export function formatDayLabel(dateStr: string): string {
+  if (isToday(dateStr)) return 'Hari ini'
+  const yesterday = new Date(Date.now() - MS_PER_DAY)
+  if (dateStr === yesterday.toLocaleDateString('sv-SE', { timeZone: 'Asia/Jakarta' })) return 'Kemarin'
+  return new Date(`${dateStr}T00:00:00+07:00`).toLocaleDateString('id-ID', {
+    weekday: 'short', day: 'numeric', month: 'short',
+    timeZone: 'Asia/Jakarta',
+  })
+}
+
 export function formatMonthYear(date: Date): string {
   return date.toLocaleDateString('id-ID', {
     month: 'long', year: 'numeric',

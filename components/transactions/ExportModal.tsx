@@ -6,7 +6,7 @@ import { Transaction } from '@/types'
 import { exportCSV, exportExcel, exportPDF } from '@/lib/export'
 import { showToast } from '@/components/ui/toast'
 import { Button } from '@/components/ui/button'
-import { FIELD_CLASS, FormDialog, FormError, FormField } from '@/components/shared/FormDialog'
+import { FIELD_CLASS, FormDialog, FormError, FormField, LABEL_CLASS } from '@/components/shared/FormDialog'
 import { cn } from '@/lib/utils'
 
 interface Props {
@@ -137,7 +137,7 @@ export function ExportModal({ open, onClose, transactions, activeTransactions, a
     >
       <div className="space-y-4">
         <fieldset>
-          <legend className="mb-1.5 text-sm font-medium text-foreground">Periode</legend>
+          <legend className={LABEL_CLASS}>Periode</legend>
           <div className="grid grid-cols-2 gap-2">
             {periodOptions.map((item) => (
               <button
@@ -181,7 +181,7 @@ export function ExportModal({ open, onClose, transactions, activeTransactions, a
         )}
 
         <fieldset>
-          <legend className="mb-1.5 text-sm font-medium text-foreground">Format file</legend>
+          <legend className={LABEL_CLASS}>Format file</legend>
           <div className="grid grid-cols-3 gap-2">
             {FORMAT_OPTIONS.map(({ id, label, extension, icon: Icon }) => (
               <button
@@ -208,14 +208,14 @@ export function ExportModal({ open, onClose, transactions, activeTransactions, a
         </div>
 
         <div className="flex justify-end gap-2">
-          <Button type="button" variant="ghost" onClick={onClose} disabled={isExporting} className="h-11">
+          <Button type="button" variant="ghost" onClick={onClose} disabled={isExporting} className="h-11 rounded-lg">
             Batal
           </Button>
           <Button
             type="button"
             onClick={handleExport}
             disabled={isExporting || filteredList.length === 0 || invalidRange}
-            className="h-11 shadow-none"
+            className="h-11 rounded-lg shadow-none"
           >
             {isExporting ? (
               <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />

@@ -2,6 +2,7 @@
 
 import { ArrowDownRight, ArrowLeftRight, ArrowUpRight } from 'lucide-react'
 import type { FlowType } from '@/types'
+import { LABEL_CLASS } from '@/components/shared/FormDialog'
 import { cn } from '@/lib/utils'
 
 const OPTIONS = [
@@ -33,7 +34,7 @@ interface Props {
 export function FlowTypePicker({ value, onChange }: Props) {
   return (
     <fieldset>
-      <legend className="mb-1.5 text-sm font-medium text-foreground">Tipe aliran dana</legend>
+      <legend className={LABEL_CLASS}>Jenis transaksi</legend>
       <div className="grid grid-cols-3 gap-2">
         {OPTIONS.map(({ type, label, icon: Icon, activeClass }) => {
           const active = value === type
@@ -44,7 +45,7 @@ export function FlowTypePicker({ value, onChange }: Props) {
               onClick={() => onChange(type)}
               aria-pressed={active}
               className={cn(
-                'flex h-11 min-w-0 items-center justify-center gap-1.5 rounded-lg border px-2 text-xs font-medium transition-colors sm:text-sm',
+                'flex h-11 min-w-0 items-center justify-center gap-1.5 rounded-lg border px-1 text-xs font-medium transition-colors sm:px-2 sm:text-sm',
                 active ? activeClass : 'border-border text-muted-foreground hover:bg-surface-2'
               )}
             >

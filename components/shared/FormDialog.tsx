@@ -1,12 +1,15 @@
 'use client'
 
-import type { ReactNode } from 'react'
+import { cloneElement, isValidElement, useId, type HTMLAttributes, type ReactNode } from 'react'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { cn } from '@/lib/utils'
 
 /** Inputs and selects in dialogs. 16px on mobile so iOS doesn't zoom in. */
 export const FIELD_CLASS =
-  'h-11 w-full rounded-lg border border-input bg-card px-3 text-base text-foreground placeholder:text-muted-foreground disabled:opacity-60 md:text-sm'
+  'h-11 w-full rounded-lg border border-input bg-card px-3 text-base text-foreground placeholder:text-muted-foreground aria-invalid:border-expense disabled:opacity-60 md:text-sm'
+
+/** Field labels and fieldset legends in dialogs. */
+export const LABEL_CLASS = 'mb-1.5 block text-xs font-medium text-foreground'
 
 interface FormDialogProps {
   open: boolean
@@ -52,16 +55,47 @@ export function FormDialog({
   )
 }
 
-/** A labelled control. Wrapping it in the label links the two without ids. */
-export function FormField({ label, hint, children }: { label: string; hint?: ReactNode; children: ReactNode }) {
+interface FormFieldProps {
+  label: string
+  hint?: ReactNode
+  /** Marks the control invalid and is read out as part of its description. */
+  error?: string
+  /** A single input, select or textarea. */
+  children: ReactNode
+}
+
+/** A labelled control. Hint and error are tied to it through aria-describedby. */
+export function FormField({ label, hint, error, children }: FormFieldProps) {
+  const id = useId()
+  const hintId = hint ? `${id}-hint` : undefined
+  const errorId = error ? `${id}-error` : undefined
+  const describedBy = [errorId, hintId].filter(Boolean).join(' ') || undefined
+
   return (
-    <div>
+    <div className="min-w-0">
       <label className="block">
-        <span className="mb-1.5 block text-sm font-medium text-foreground">{label}</span>
-        {children}
+        <span className={LABEL_CLASS}>{label}</span>
+        {isValidElement<HTMLAttributes<HTMLElement>>(children)
+          ? cloneElement(children, { 'aria-describedby': describedBy, 'aria-invalid': error ? true : undefined })
+          : children}
       </label>
-      {hint && <p className="mt-1.5 text-xs text-muted-foreground">{hint}</p>}
+      <FieldError id={errorId} message={error} />
+      {hint && (
+        <p id={hintId} className="mt-1.5 text-xs text-muted-foreground">
+          {hint}
+        </p>
+      )}
     </div>
+  )
+}
+
+/** Error under a single field. Errors for the whole form use FormError. */
+export function FieldError({ id, message }: { id?: string; message?: string }) {
+  if (!message) return null
+  return (
+    <p id={id} className="mt-1.5 text-xs font-medium text-expense">
+      {message}
+    </p>
   )
 }
 

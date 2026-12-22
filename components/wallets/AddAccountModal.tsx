@@ -3,7 +3,7 @@
 import React, { useState } from 'react'
 import { Loader2, Plus } from 'lucide-react'
 import { BankLogo } from '@/components/shared/BankLogo'
-import { FIELD_CLASS, FormDialog, FormError, FormField } from '@/components/shared/FormDialog'
+import { FIELD_CLASS, FormDialog, FormError, FormField, LABEL_CLASS } from '@/components/shared/FormDialog'
 import { Button } from '@/components/ui/button'
 import { getBankTheme, getAccountTypeLabel } from '@/lib/bankThemes'
 import { insertAccount } from '@/lib/queries'
@@ -110,7 +110,7 @@ export function AddAccountModal({
     >
       <form onSubmit={handleSubmit} className="space-y-4">
         <fieldset>
-          <legend className="mb-1.5 text-sm font-medium text-foreground">Bank / layanan</legend>
+          <legend className={LABEL_CLASS}>Bank / layanan</legend>
           <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
             {PRESET_OPTIONS.map((p) => (
               <button

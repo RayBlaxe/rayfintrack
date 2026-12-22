@@ -33,7 +33,7 @@ const DialogContent = React.forwardRef<
     <DialogPrimitive.Content
       ref={ref}
       className={cn(
-        'fixed left-[50%] top-[50%] z-50 w-full max-w-sm translate-x-[-50%] translate-y-[-50%] bg-card border border-border text-card-foreground rounded-3xl p-6 shadow-2xl data-[state=open]:animate-dialog-in data-[state=closed]:animate-dialog-out',
+        'fixed left-[50%] top-[50%] z-50 w-full max-w-sm translate-x-[-50%] translate-y-[-50%] bg-card border border-border text-card-foreground rounded-2xl p-6 shadow-2xl data-[state=open]:animate-dialog-in data-[state=closed]:animate-dialog-out',
         className
       )}
       {...props}
@@ -41,7 +41,7 @@ const DialogContent = React.forwardRef<
       {children}
       <DialogClose
         aria-label="Tutup"
-        className="absolute right-5 top-5 rounded-full h-8 w-8 flex items-center justify-center bg-surface-2 hover:bg-accent text-muted-foreground hover:text-foreground transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        className="absolute right-5 top-5 rounded-full h-8 w-8 after:absolute after:-inset-1.5 after:content-[''] flex items-center justify-center bg-surface-2 hover:bg-accent text-muted-foreground hover:text-foreground transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >
         <X className="h-4 w-4" />
       </DialogClose>
