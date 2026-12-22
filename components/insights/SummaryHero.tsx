@@ -43,7 +43,9 @@ export function SummaryHero({ analysis, comparisonPending = false }: Props) {
                 format={formatRupiah}
                 tone="hero"
               />{' '}
-              dibanding {formatDateRange(period.previous.start, period.previous.end)}
+              <span className="whitespace-nowrap">
+                vs {formatDateRange(period.previous.start, period.previous.end)}
+              </span>
             </p>
           ) : (
             <p>

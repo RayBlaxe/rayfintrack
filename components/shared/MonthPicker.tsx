@@ -11,7 +11,7 @@ interface Props {
 }
 
 const STEP_CLASS =
-  'flex h-11 w-11 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-surface-2 hover:text-foreground focus-visible:-outline-offset-2 disabled:pointer-events-none disabled:opacity-30 md:h-9 md:w-9'
+  'flex h-11 w-11 items-center justify-center rounded-lg text-foreground/70 transition-colors hover:bg-surface-2 hover:text-foreground focus-visible:-outline-offset-2 disabled:pointer-events-none disabled:opacity-40 md:h-9 md:w-9'
 
 export function MonthPicker({ date, onChange, className }: Props) {
   // resolveMonthDate works from the month alone, so a 29–31 day month never

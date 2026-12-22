@@ -55,7 +55,13 @@ function BucketRow({
           <span className="text-muted-foreground">{pct.toFixed(0)}%</span>
         </p>
       </div>
-      <Meter value={pct} label={label} className={isOver ? 'bg-expense' : barClassName} />
+      <Meter
+        value={pct}
+        label={label}
+        className={isOver ? 'bg-expense' : barClassName}
+        target={target}
+        showOverflow
+      />
       <div className="flex justify-between gap-3 text-xs text-muted-foreground">
         <span className="tabular-nums">
           Target {target}%{items && ` (${formatRupiah(targetAmount)})`}
@@ -116,15 +122,18 @@ export function AllocationDetails({
     needsPacingStatus,
   } = allocation
 
+  // The gap between two percentages is in points, not percent.
+  const pointsOver = (points: number) => (points < 1 ? '<1' : points.toFixed(0))
+
   const needsIsOver = needsPct > 50
   const needsNote = needsIsOver
-    ? `${(needsPct - 50).toFixed(0)}% di atas batas alokasi`
+    ? `${pointsOver(needsPct - 50)} poin di atas batas alokasi`
     : needsPacingStatus !== 'ON_TRACK'
     ? 'Mendekati batas alokasi'
     : 'Aman'
 
   const wantsIsOver = wantsPct > 30
-  const wantsNote = wantsIsOver ? `${(wantsPct - 30).toFixed(0)}% di atas target` : 'Terkendali'
+  const wantsNote = wantsIsOver ? `${pointsOver(wantsPct - 30)} poin di atas target` : 'Terkendali'
 
   const savingsNote =
     savingsPct > 100

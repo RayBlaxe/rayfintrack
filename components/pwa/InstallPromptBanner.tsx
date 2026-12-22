@@ -112,7 +112,7 @@ export function InstallPromptBanner() {
           type="button"
           onClick={handleDismiss}
           aria-label="Tutup dan jangan tampilkan lagi"
-          className="flex h-11 w-11 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-surface-2 hover:text-foreground"
+          className="flex h-11 w-11 items-center justify-center rounded-lg text-foreground/70 transition-colors hover:bg-surface-2 hover:text-foreground"
         >
           <X className="h-4 w-4" aria-hidden="true" />
         </button>

@@ -40,6 +40,9 @@ function getCalculationBasis({
   overBudget: boolean
 }): string {
   const bills = formatRupiahCompact(unpaidBills)
+  // Overbudget sentences set two amounts against each other, which compact
+  // rounding can print as equal. The non-breaking space keeps "Rp" on its number.
+  const exact = (amount: number) => formatRupiah(amount).replace(' ', '\u00a0')
 
   if (totalBudget <= 0) {
     const basis = `Kas likuid ${formatRupiahCompact(liquidAssets)} ÷ ${daysRemaining} hari tersisa. Anggaran belum diatur`
@@ -49,10 +52,10 @@ function getCalculationBasis({
   const remaining = totalBudget - monthExpense
   if (overBudget) {
     if (remaining >= 0) {
-      return `Sisa anggaran ${formatRupiahCompact(remaining)} tidak cukup untuk tagihan ${bills} yang belum dibayar.`
+      return `Sisa anggaran ${exact(remaining)} tidak cukup untuk tagihan ${exact(unpaidBills)} yang belum dibayar.`
     }
-    const basis = `Pengeluaran ${formatRupiahCompact(monthExpense)} melewati anggaran ${formatRupiahCompact(totalBudget)}`
-    return unpaidBills > 0 ? `${basis}, ditambah tagihan ${bills} yang belum dibayar.` : `${basis}.`
+    const basis = `Pengeluaran ${exact(monthExpense)} melewati anggaran ${exact(totalBudget)}`
+    return unpaidBills > 0 ? `${basis}, ditambah tagihan ${exact(unpaidBills)} yang belum dibayar.` : `${basis}.`
   }
 
   return unpaidBills > 0
@@ -134,7 +137,7 @@ export function HeroCard({
           {negative ? '−' : ''}
           {formatRupiah(amount)}
         </p>
-        <p className="mt-2 text-sm text-hero-muted">{basis}</p>
+        <p className="mt-2 text-pretty text-sm text-hero-muted">{basis}</p>
       </div>
 
       <StatRow tone="hero" items={stats} className="border-t border-hero-foreground/15 pt-4" />

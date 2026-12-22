@@ -127,7 +127,7 @@ Represents each wallet/bank account/e-wallet with its current running balance.
 | `id` | uuid (PK) | Unique ID |
 | `user_id` | uuid (FK) | Supabase auth user |
 | `account_name` | enum | One of the supported account types |
-| `current_balance` | numeric | Live balance (mutated atomically via RPC) |
+| `current_balance` | numeric | Live balance, kept in sync by the `trg_sync_account_balance` trigger |
 | `updated_at` | timestamptz | Last balance update |
 
 **Supported account names:** `BCA`, `CIMB_NIAGA`, `CIMB_OCTO_PAY`, `SEABANK`, `SHOPEEPAY`, `GOPAY`, `DANA`, `CASH`, `MEGA_SYARIAH`, `E-WALLET`, `OTHER`
@@ -210,10 +210,10 @@ Non-account assets (property, investments, gold, etc.) for net worth tracking.
 
 ---
 
-### Database RPC
+### Balance trigger
 
-#### `mutate_balance(p_account_name, p_delta)`
-An atomic stored procedure that increments or decrements an account's `current_balance`. Used after every transaction insert to keep balances in sync without a race condition.
+#### `trg_sync_account_balance`
+An `AFTER INSERT OR UPDATE OR DELETE` trigger on `transactions` that owns every `current_balance` change: it reverses the old row's effect and applies the new one. App code never calls `mutate_balance` or writes a balance to correct it (that would double-count); corrections are recorded as transactions.
 
 ---
 
@@ -221,18 +221,18 @@ An atomic stored procedure that increments or decrements an account's `current_b
 
 ### `/` — Dashboard
 
-The main overview screen. Composed of multiple widgets rendered in a vertical feed:
+The main overview screen, a 12-column grid on desktop that stacks on mobile:
 
 | Widget | Description |
 |---|---|
-| `DashboardHeader` | Greeting + notification bell + quick budget/account status |
-| `HeroCard` | Today's income vs expense + month totals + safe-to-spend daily figure |
-| `DailyBudgetCard` | Today's food spend vs food limit, today's total vs general daily limit |
-| `MenuGrid` | 8-icon quick-nav grid to all major sections |
-| `NeedsWantsSavings` | 50/30/20 rule breakdown — needs, wants, savings bars with percentages |
-| `CalendarHeatmap` | Monthly calendar coloured by daily spend intensity; tap a day to filter transactions below |
-| `HealthScore` | Composite financial health score (0–100) derived from net worth, savings rate, budget discipline, liquid coverage |
+| `DashboardHeader` | Greeting, month picker and notification bell |
+| `HeroCard` | Safe-to-spend today (or overbudget amount, or surplus/deficit for past months) + month totals |
+| `DailyBudgetCard` | Today's food spend vs food target, today's total vs general daily limit (current month only) |
+| `NeedsWantsSavings` | 50/30/20 allocation with target ticks on each bar |
+| `UpcomingBillsCard` | Recurring bills coming due |
+| `CalendarHeatmap` | Monthly calendar coloured by daily spend intensity; tap a day to filter the transaction list |
 | `RecentTransactions` | Last 10 transactions (or transactions for the selected calendar day) |
+| `HealthScore` | Composite financial health score (0–100), see below |
 
 ---
 
@@ -294,7 +294,7 @@ Chat interface with Gemini-powered assistant:
 - **Text mode** — answers financial questions using real-time financial snapshot
 - **Transaction mode** — parses natural language ("spent 50k at Indomaret today") into a structured transaction draft
 - Displays `TransactionDraftCard` for review before saving
-- One-tap save → `insertClientTransaction` → balance mutation RPC
+- One-tap save → `insertClientTransaction` → balance trigger
 
 ---
 
@@ -415,37 +415,30 @@ overBudgetAmount = max(−budgetBalance, 0)
 If no budgets are set, it falls back to `liquidAssets / daysRemaining` (bills not subtracted) and the hero says so.
 
 ### 50/30/20 Split (Needs / Wants / Savings)
-Transactions are classified by category:
+Computed by `compute503020` in `lib/financialEngine.ts`. Each expense is bucketed by `resolveExpenseBucket` (`lib/categoryBuckets.ts`): a custom category's own bucket wins, otherwise the lists in [Transaction Categories](#transaction-categories) apply.
 
-| Bucket | Categories |
-|---|---|
-| **Needs** | Makanan & Minuman, Kesehatan, Operasional, Rumah Tangga, Cicilan, Komitmen Keluarga, Pendidikan |
-| **Wants** | Hiburan, Lifestyle & Dating, Belanja Online, Lainnya |
-| **Savings** | `max(totalIncome − totalExpense, 0)` |
-
-Percentage of income is shown for each bucket alongside the ideal 50/30/20 target.
+```
+baseline = custom target ?? sum of this month's budgets ?? income recorded ?? Rp 5.000.000
+needs%   = needsSpent / baseline            (target 50%)
+wants%   = wantsSpent / baseline            (target 30%)
+savings  = savingsSpent + max(income − needsSpent − wantsSpent − savingsSpent, 0)
+savings% = savings / baseline               (target 20%)
+```
 
 ### Financial Health Score (0–100)
-A composite score displayed as a gauge:
+`computeFinancialHealthScore` in `lib/financialEngine.ts` adds four pillars:
 
-| Factor | Weight | Calculation |
+| Pillar | Max | Calculation |
 |---|---|---|
-| **Savings Rate** | 40 pts | `(savingsRate / 20) * 40` capped at 40 |
-| **Budget Discipline** | 30 pts | `100 − max(expenseRatio*100 − 100, 0)` mapped to 30 pts |
-| **Liquid Coverage** | 20 pts | Months of expenses covered by liquid assets; capped at 20 pts |
-| **Net Worth** | 10 pts | Positive net worth: 10 pts, negative: 0 pts |
-
-### Budget Discipline Score
-Used as a component of Health Score:
-```
-discipline = max(100 − max((totalExpense / totalBudget * 100) − 100, 0), 0)
-```
-100 = no over-budget; 0 = massively over budget.
+| **Budget adherence** | 35 | Starts at 35; needs above 50% of baseline and wants above 30% deduct points (floor 5) |
+| **Liquidity runway** | 30 | Liquid assets ÷ average expense of the last 3 complete months (without history: 80% of baseline, score capped at 18) |
+| **Liabilities** | 20 | Card + personal debt relative to 3 × baseline |
+| **Savings & assets** | 15 | Asset value relative to the baseline |
 
 ### Account Balance Mutation
-When a transaction is saved (from AI Advisor, Scanner, or Telegram bot), the Supabase RPC `mutate_balance` is called:
+Saving, editing or deleting a transaction fires `trg_sync_account_balance`:
 - `EXPENSE` → source account balance `-= amount`
-- `INCOME` → source account balance `+= amount`  
+- `INCOME` → source account balance `+= amount`
 - `TRANSFER_INTERNAL` → source `-= amount`, destination `+= amount`
 
 ---
@@ -574,7 +567,7 @@ User taps "Simpan"
 insertClientTransaction() → Supabase INSERT transactions
    │
    ▼
-mutate_balance() RPC → UPDATE accounts
+trg_sync_account_balance (DB trigger) → UPDATE accounts
    │
    ▼
 triggerRefresh() → all hooks refetch → UI updates
@@ -603,7 +596,7 @@ Result card shown (amount, merchant, category, date, confidence)
 User taps "Simpan Transaksi"
         │
         ▼
-insertClientTransaction() → Supabase INSERT + balance mutation
+insertClientTransaction() → Supabase INSERT (trigger updates balance)
         │
         ▼
 "Tersimpan!" confirmation shown
@@ -617,48 +610,30 @@ insertClientTransaction() → Supabase INSERT + balance mutation
 expense-dashboard/
 ├── app/                          # Next.js App Router
 │   ├── layout.tsx                # Root layout (ThemeProvider, AppShell, PWA metadata)
+│   ├── globals.css               # Tailwind v4 theme and design tokens
 │   ├── page.tsx                  # Dashboard (/)
-│   ├── login/page.tsx            # Login page
-│   ├── register/page.tsx         # Registration page
-│   ├── budgets/page.tsx          # Budget management
-│   ├── scanner/page.tsx          # Receipt scanner
-│   ├── goals/page.tsx            # Savings goals
-│   ├── wallets/page.tsx          # Wallets & assets (net worth)
-│   ├── transactions/page.tsx     # Transaction history
-│   ├── advisor/page.tsx          # AI advisor chat
-│   ├── profile/page.tsx          # User profile
-│   └── api/
-│       ├── advisor/route.ts      # POST — Gemini AI chat endpoint
-│       ├── scan-receipt/route.ts # POST — Gemini receipt OCR endpoint
-│       └── auth/register/route.ts# POST — user registration
+│   ├── login/ · register/        # Authentication
+│   ├── transactions/             # Transaction history
+│   ├── wallets/                  # Wallets & assets (net worth)
+│   ├── budgets/ · bills/ · goals/# Budgets, recurring bills, savings goals
+│   ├── insights/ · reports/      # Spending analysis and reports
+│   ├── advisor/ · scanner/       # AI chat and receipt scanner
+│   ├── profile/ · settings/      # Financial profile, categories, AI rules
+│   └── api/                      # advisor, scan-receipt, auth/register, user/*
 │
 ├── components/
 │   ├── dashboard/                # Dashboard widgets
-│   │   ├── RealtimeProvider.tsx  # Supabase Realtime subscription
-│   │   ├── HeroCard.tsx          # Safe-to-spend + monthly summary
-│   │   ├── DailyBudgetCard.tsx   # Daily food/total spend tracker
-│   │   ├── NeedsWantsSavings.tsx # 50/30/20 breakdown
-│   │   ├── CalendarHeatmap.tsx   # Daily spend heatmap calendar
-│   │   ├── HealthScore.tsx       # Financial health score gauge
-│   │   ├── BudgetProgressList.tsx# Category budget bars
-│   │   └── ...
-│   ├── advisor/
-│   │   ├── AdvisorChat.tsx       # Chat UI + message history
-│   │   └── TransactionDraftCard.tsx # Confirm-before-save transaction card
-│   ├── goals/
-│   │   ├── GoalCard.tsx          # Individual goal card with progress
-│   │   └── AddGoalModal.tsx      # Create goal dialog
-│   ├── wallets/
-│   │   ├── NetWorthHero.tsx      # Net worth headline card
-│   │   ├── AccountGroup.tsx      # Grouped account list
-│   │   └── AddAssetModal.tsx     # Add asset dialog
+│   ├── insights/                 # Insight page sections
+│   ├── transactions/ · wallets/  # Lists, filters, forms and dialogs
+│   ├── budgets/ · bills/ · goals/
+│   ├── advisor/ · auth/ · pwa/
 │   ├── layout/
-│   │   ├── AppShell.tsx          # Page wrapper (layout + nav)
-│   │   ├── Sidebar.tsx           # Desktop sidebar nav
-│   │   ├── BottomNav.tsx         # Mobile bottom navigation
-│   │   ├── FABMenu.tsx           # Floating action button
-│   │   └── Header.tsx            # Top header
-│   ├── shared/                   # Reusable shared components
+│   │   ├── AppShell.tsx          # Navigation, global add-transaction modal, `N` shortcut
+│   │   ├── Sidebar.tsx           # Desktop sidebar (lg and up)
+│   │   ├── MobileDock.tsx        # Bottom dock below lg
+│   │   ├── MoreSheet.tsx         # Extra mobile destinations
+│   │   └── FABMenu.tsx           # Floating action button
+│   ├── shared/                   # Meter, MonthPicker, PageHeader, dialogs, states
 │   └── ui/                       # Base UI primitives (shadcn pattern)
 │
 ├── hooks/                        # Data-fetching React hooks
@@ -692,7 +667,6 @@ expense-dashboard/
 │   └── icons/                    # App icons (192x192, 512x512, maskable)
 │
 ├── middleware.ts                 # Next.js Edge Middleware (auth guard)
-├── tailwind.config.ts            # Tailwind configuration
 ├── tsconfig.json                 # TypeScript configuration
 └── package.json                  # Dependencies
 ```
@@ -753,20 +727,9 @@ Run the following in the Supabase SQL Editor to create the required tables and e
 ALTER PUBLICATION supabase_realtime ADD TABLE transactions;
 ALTER PUBLICATION supabase_realtime ADD TABLE accounts;
 
--- RPC for atomic balance mutation
-CREATE OR REPLACE FUNCTION mutate_balance(p_account_name TEXT, p_delta NUMERIC)
-RETURNS void LANGUAGE plpgsql AS $$
-BEGIN
-  UPDATE accounts
-  SET current_balance = current_balance + p_delta,
-      updated_at = NOW()
-  WHERE account_name = p_account_name
-    AND user_id = auth.uid();
-END;
-$$;
 ```
 
-> The full schema (tables, RLS policies) is captured in `backup_rayfin_20260920.sql`.
+> The base schema is captured in `backup_rayfin_20260920.sql`. Apply the files in `supabase/migrations/` on top of it, in filename order: they add the balance trigger, later tables and RLS hardening.
 
 ### 4. Run Development Server
 
@@ -795,20 +758,33 @@ bun run gen-icons
 
 | Category (ID) | Bucket | Emoji |
 |---|---|---|
-| Makanan & Minuman | Needs | 🍔 |
+| Makanan & Minuman | Needs | 🍜 |
+| Transportasi | Needs | 🚗 |
+| Tagihan & Utilitas | Needs | 💡 |
 | Kesehatan | Needs | 💊 |
-| Operasional | Needs | 🚗 |
+| Asuransi | Needs | 🛡️ |
 | Rumah Tangga | Needs | 🏠 |
-| Cicilan | Needs | 💳 |
-| Komitmen Keluarga | Needs | 👨‍👩‍👧 |
 | Pendidikan | Needs | 📚 |
-| Hiburan | Wants | 🎮 |
-| Lifestyle & Dating | Wants | 🫶 |
+| Cicilan | Needs | 💳 |
+| Operasional | Needs | ⚙️ |
+| Komitmen Keluarga | Needs | 👨‍👩‍👧 |
+| Belanja | Wants | 🛍️ |
 | Belanja Online | Wants | 🛒 |
+| Hiburan | Wants | 🎮 |
+| Olahraga | Wants | 🏋️ |
+| Perawatan Diri | Wants | 💆 |
+| Elektronik | Wants | 📱 |
+| Pakaian | Wants | 👕 |
+| Perjalanan | Wants | ✈️ |
+| Hadiah & Donasi | Wants | 🎁 |
+| Lifestyle & Dating | Wants | 💃 |
 | Lainnya | Wants | 📦 |
-| Gaji | Income | 💰 |
+| Investasi | Savings | 📈 |
+| Tabungan | Savings | 🏦 |
+| Pemasukan | Income | 💰 |
+| Gaji | Income | 💼 |
 | Freelance | Income | 💻 |
-| Investasi | Income | 📈 |
+| Bisnis | Income | 🏢 |
 
 ---
 

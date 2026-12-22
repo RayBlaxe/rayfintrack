@@ -3,7 +3,7 @@
 import { useState, type ReactNode } from 'react'
 import Link from 'next/link'
 import { Settings2 } from 'lucide-react'
-import { formatRupiahCompact } from '@/lib/formatters'
+import { formatRupiah, formatRupiahCompact } from '@/lib/formatters'
 import { useDailyBudgetSettings } from '@/hooks/useDailyBudgetSettings'
 import { Button } from '@/components/ui/button'
 import { Meter } from '@/components/shared/Meter'
@@ -25,11 +25,14 @@ function BudgetRow({
   spent,
   limit,
   note,
+  monthOverBudget = false,
 }: {
   label: string
   spent: number
   limit: number
   note?: ReactNode
+  /** No budget is left to back the limit, so it reads as a target, not as money remaining. */
+  monthOverBudget?: boolean
 }) {
   const remaining = limit - spent
   const isOver = remaining < 0
@@ -40,7 +43,11 @@ function BudgetRow({
       <div className="flex items-baseline justify-between gap-3">
         <p className="text-sm font-medium text-foreground">{label}</p>
         <p className={cn('shrink-0 text-sm font-semibold tabular-nums', isOver ? 'text-expense' : 'text-foreground')}>
-          {isOver ? 'Lebih' : 'Sisa'} {formatRupiahCompact(Math.abs(remaining))}
+          {isOver
+            ? `Lebih ${formatRupiahCompact(-remaining)}`
+            : monthOverBudget
+            ? `Target ${formatRupiahCompact(limit)}`
+            : `Sisa ${formatRupiahCompact(remaining)}`}
         </p>
       </div>
       <div className="mt-2">
@@ -51,7 +58,9 @@ function BudgetRow({
         />
       </div>
       <p className="mt-2 text-xs tabular-nums text-muted-foreground">
-        Terpakai {formatRupiahCompact(spent)} dari {formatRupiahCompact(limit)}
+        {monthOverBudget && !isOver
+          ? `Terpakai hari ini ${formatRupiahCompact(spent)}`
+          : `Terpakai ${formatRupiahCompact(spent)} dari ${formatRupiahCompact(limit)}`}
       </p>
       {note && <p className="mt-1 text-xs text-muted-foreground">{note}</p>}
     </div>
@@ -103,6 +112,7 @@ export function DailyBudgetCard({
           label="Makanan & minuman"
           spent={todayFoodExpense}
           limit={foodLimit}
+          monthOverBudget={isMonthOverBudget}
           note={
             foodAboveSafe &&
             (isMonthOverBudget
@@ -129,16 +139,15 @@ export function DailyBudgetCard({
           </div>
         ) : settings.useAutoGeneral && isMonthOverBudget ? (
           <div className="pt-4">
-            <div className="flex items-baseline justify-between gap-3">
-              <p className="text-sm font-medium text-foreground">Total hari ini</p>
-              <p className="text-sm font-semibold text-expense">Overbudget</p>
-            </div>
-            <div className="mt-2">
-              <Meter value={100} label="Total hari ini terpakai" className="bg-expense" />
+            <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+              <p className="text-sm font-medium text-foreground">Status bulan ini</p>
+              <p className="text-sm font-semibold tabular-nums text-expense">
+                Overbudget {formatRupiah(overBudgetAmount)}
+              </p>
             </div>
             <p className="mt-2 text-xs tabular-nums text-muted-foreground">
-              Terpakai {formatRupiahCompact(todayTotalExpense)} hari ini. Tidak ada sisa batas aman karena bulan ini
-              lebih {formatRupiahCompact(overBudgetAmount)} dari anggaran.
+              Terpakai hari ini {formatRupiahCompact(todayTotalExpense)}. Tidak ada batas aman harian selama bulan ini
+              overbudget.
             </p>
           </div>
         ) : (
@@ -146,6 +155,7 @@ export function DailyBudgetCard({
             label="Total hari ini"
             spent={todayTotalExpense}
             limit={generalLimit}
+            monthOverBudget={isMonthOverBudget}
             note={settings.useAutoGeneral ? 'Batas otomatis dari sisa anggaran bulan ini.' : undefined}
           />
         )}

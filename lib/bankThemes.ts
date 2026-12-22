@@ -361,7 +361,7 @@ export function getBankTheme(accountName: string): BankTheme {
   }
 }
 
-// ── Shared Visual Language Tokens (WalletCard & AccountCard) ────────────────
+// ── Shared Visual Language Tokens ───────────────────────────────────────────
 
 export function hexToRgba(hex: string, alpha: number): string {
   const clean = hex.replace('#', '').trim()

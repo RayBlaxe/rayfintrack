@@ -83,7 +83,9 @@ export function Sidebar({ onAddTransaction }: SidebarProps) {
         >
           <Plus className="h-4 w-4" aria-hidden="true" />
           <span>Catat transaksi</span>
-          <kbd className="ml-auto font-sans text-xs font-medium opacity-80">N</kbd>
+          <kbd className="ml-auto rounded-sm border border-primary-foreground/50 px-1.5 font-sans text-xs font-semibold leading-4">
+            N
+          </kbd>
         </Button>
         <SidebarLink item={SCANNER_NAV_ITEM} pathname={pathname} />
       </div>
