@@ -149,7 +149,7 @@ export function AddAccountModal({
               </div>
               <div className="text-right">
                 <p className="text-[10px] text-slate-400 font-medium">Saldo Awal</p>
-                <p className="text-sm font-mono font-black text-slate-900 dark:text-slate-100">
+                <p className="text-sm tabular-nums font-black text-slate-900 dark:text-slate-100">
                   {formatRupiah(Number(balance) || 0)}
                 </p>
               </div>
@@ -234,7 +234,7 @@ export function AddAccountModal({
                   setBalance(e.target.value)
                   if (error) setError('')
                 }}
-                className="w-full h-11 px-3 bg-slate-50 dark:bg-slate-900/80 border border-slate-300 dark:border-slate-700 rounded-xl text-sm font-mono text-slate-900 dark:text-slate-100 focus:outline-none focus:border-emerald-600 font-bold"
+                className="w-full h-11 px-3 bg-slate-50 dark:bg-slate-900/80 border border-slate-300 dark:border-slate-700 rounded-xl text-sm tabular-nums text-slate-900 dark:text-slate-100 focus:outline-none focus:border-emerald-600 font-bold"
               />
             </div>
 

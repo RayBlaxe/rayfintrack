@@ -105,7 +105,7 @@ export function AddBudgetModal({
                 Tambah Target Anggaran
               </h2>
               <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                Bulan: <span className="font-mono font-semibold">{monthYear}</span>
+                Bulan: <span className="tabular-nums font-semibold">{monthYear}</span>
               </p>
             </div>
             <button
@@ -156,7 +156,7 @@ export function AddBudgetModal({
                   setLimitAmount(e.target.value)
                   if (error) setError('')
                 }}
-                className="w-full h-11 px-3 bg-slate-50 dark:bg-slate-900/80 border border-slate-300 dark:border-slate-700 rounded-xl text-sm font-mono text-slate-900 dark:text-slate-100 focus:outline-none focus:border-emerald-600 font-bold"
+                className="w-full h-11 px-3 bg-slate-50 dark:bg-slate-900/80 border border-slate-300 dark:border-slate-700 rounded-xl text-sm tabular-nums text-slate-900 dark:text-slate-100 focus:outline-none focus:border-emerald-600 font-bold"
                 required
               />
 
@@ -167,7 +167,7 @@ export function AddBudgetModal({
                     key={amt}
                     type="button"
                     onClick={() => handleQuickAmount(amt)}
-                    className="text-[11px] px-2 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 text-slate-700 dark:text-slate-300 hover:text-emerald-700 dark:hover:text-emerald-300 border border-slate-200 dark:border-slate-700 transition-colors font-mono"
+                    className="text-[11px] px-2 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 text-slate-700 dark:text-slate-300 hover:text-emerald-700 dark:hover:text-emerald-300 border border-slate-200 dark:border-slate-700 transition-colors tabular-nums"
                   >
                     Rp {(amt / 1000).toLocaleString('id-ID')}k
                   </button>

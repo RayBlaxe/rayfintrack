@@ -30,7 +30,7 @@ export function UpcomingBillsCard() {
         </div>
 
         {!loading && upcoming.length > 0 && (
-          <span className="text-[11px] font-semibold font-mono tabular-nums text-slate-500 dark:text-slate-400">
+          <span className="text-[11px] font-semibold tabular-nums text-slate-500 dark:text-slate-400">
             Top {upcoming.length} aktif
           </span>
         )}

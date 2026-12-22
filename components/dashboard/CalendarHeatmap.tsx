@@ -114,7 +114,7 @@ export function CalendarHeatmap({ year, month, dailyExpenses, selectedDate, onSe
 
                 {/* Expense badge */}
                 {expense > 0 && currentMonth && (
-                  <span className="text-[9px] font-bold font-mono px-1 py-0.5 rounded-md leading-none bg-rose-100 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300">
+                  <span className="text-[9px] font-bold tabular-nums px-1 py-0.5 rounded-md leading-none bg-rose-100 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300">
                     {formatRupiahUltraCompact(expense)}
                   </span>
                 )}

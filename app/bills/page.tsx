@@ -277,7 +277,7 @@ export default function BillsPage() {
                 <p className="text-white/65 text-[10px] uppercase font-semibold tracking-[0.08em] mb-1 truncate">
                   Jatuh tempo 7 hari
                 </p>
-                <p className="text-amber-300 text-[13px] sm:text-base font-bold font-mono tabular-nums tracking-tight truncate">
+                <p className="text-amber-300 text-[13px] sm:text-base font-bold tabular-nums tracking-tight truncate">
                   {formatRupiahCompact(summary.due7Sum)}
                 </p>
                 <p className="text-white/60 text-[10px] font-medium mt-0.5 truncate">
@@ -291,7 +291,7 @@ export default function BillsPage() {
                   Total bulan ini
                 </p>
                 <motion.p
-                  className="text-white text-[13px] sm:text-base font-bold font-mono tabular-nums tracking-tight truncate"
+                  className="text-white text-[13px] sm:text-base font-bold tabular-nums tracking-tight truncate"
                   initial={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: 6 }}
                   animate={prefersReducedMotion ? { opacity: 1 } : { opacity: 1, y: 0 }}
                   transition={{ duration: 0.3 }}
@@ -322,7 +322,7 @@ export default function BillsPage() {
                 </p>
                 <p
                   className={cn(
-                    'text-[13px] sm:text-base font-bold font-mono tabular-nums tracking-tight truncate',
+                    'text-[13px] sm:text-base font-bold tabular-nums tracking-tight truncate',
                     summary.overdueCount > 0 ? 'text-rose-300' : 'text-white/80'
                   )}
                 >
@@ -344,11 +344,11 @@ export default function BillsPage() {
               <div className="flex items-center justify-between text-[11px]">
                 <span className="text-white/75 font-medium">
                   Sudah dibayar bulan ini:{' '}
-                  <span className="font-bold font-mono tabular-nums text-white">
+                  <span className="font-bold tabular-nums text-white">
                     {summary.paidCount} dari {summary.totalCount}
                   </span>
                 </span>
-                <span className="font-mono tabular-nums font-bold text-emerald-300">
+                <span className="tabular-nums font-bold text-emerald-300">
                   {summary.paidPct}%
                 </span>
               </div>
@@ -528,11 +528,11 @@ export default function BillsPage() {
                         <h2 className="text-slate-900 dark:text-slate-50 font-bold text-sm tracking-tight">
                           {group.title}
                         </h2>
-                        <span className="text-[11px] font-semibold font-mono tabular-nums text-slate-500 dark:text-slate-400">
+                        <span className="text-[11px] font-semibold tabular-nums text-slate-500 dark:text-slate-400">
                           {group.items.length}
                         </span>
                       </div>
-                      <span className="text-xs font-bold font-mono tabular-nums text-slate-600 dark:text-slate-300 shrink-0">
+                      <span className="text-xs font-bold tabular-nums text-slate-600 dark:text-slate-300 shrink-0">
                         {formatRupiahCompact(group.subtotal)}
                       </span>
                     </button>
@@ -564,7 +564,7 @@ export default function BillsPage() {
                         </h2>
                         <span
                           className={cn(
-                            'text-[11px] font-semibold font-mono tabular-nums',
+                            'text-[11px] font-semibold tabular-nums',
                             group.tone === 'rose'
                               ? 'text-rose-600/80 dark:text-rose-300/80'
                               : 'text-slate-500 dark:text-slate-400'
@@ -575,7 +575,7 @@ export default function BillsPage() {
                       </div>
                       <span
                         className={cn(
-                          'text-xs font-bold font-mono tabular-nums shrink-0',
+                          'text-xs font-bold tabular-nums shrink-0',
                           group.tone === 'rose'
                             ? 'text-rose-700 dark:text-rose-300'
                             : 'text-slate-600 dark:text-slate-300'

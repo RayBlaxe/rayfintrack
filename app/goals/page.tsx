@@ -71,11 +71,11 @@ export default function GoalsPage() {
         <div className="px-5 flex gap-3">
           <div className="flex-1 bg-white dark:bg-[#111827] rounded-2xl p-4 border border-slate-200 dark:border-slate-800 shadow-sm">
             <p className="text-slate-500 dark:text-slate-400 text-xs font-semibold uppercase tracking-wider">Aktif</p>
-            <p className="text-slate-900 dark:text-slate-50 font-black text-xl font-mono mt-0.5">{activeGoals.length}</p>
+            <p className="text-slate-900 dark:text-slate-50 font-black text-xl tabular-nums mt-0.5">{activeGoals.length}</p>
           </div>
           <div className="flex-1 bg-white dark:bg-[#111827] rounded-2xl p-4 border border-slate-200 dark:border-slate-800 shadow-sm">
             <p className="text-slate-500 dark:text-slate-400 text-xs font-semibold uppercase tracking-wider">Tercapai 🎉</p>
-            <p className="text-emerald-600 dark:text-emerald-400 font-black text-xl font-mono mt-0.5">{achieved.length}</p>
+            <p className="text-emerald-600 dark:text-emerald-400 font-black text-xl tabular-nums mt-0.5">{achieved.length}</p>
           </div>
         </div>
 

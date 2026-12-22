@@ -139,7 +139,7 @@ export function PayLiabilityModal({ liability, accounts, open, onClose, onSucces
             <div className="p-4 rounded-2xl bg-amber-500/10 border border-amber-500/30 flex items-center justify-between">
               <div>
                 <span className="text-[11px] font-semibold text-amber-800 dark:text-amber-300">Sisa Utang Belum Lunas</span>
-                <p className="text-xl font-black font-mono text-amber-700 dark:text-amber-400 mt-0.5">
+                <p className="text-xl font-black tabular-nums text-amber-700 dark:text-amber-400 mt-0.5">
                   {formatRupiah(liability.remaining_amount)}
                 </p>
               </div>
@@ -167,7 +167,7 @@ export function PayLiabilityModal({ liability, accounts, open, onClose, onSucces
               </select>
               {selectedAcc && (
                 <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                  Saldo tersedia saat ini: <span className="font-mono font-bold text-slate-800 dark:text-slate-200">{formatRupiah(selectedAcc.current_balance)}</span>
+                  Saldo tersedia saat ini: <span className="tabular-nums font-bold text-slate-800 dark:text-slate-200">{formatRupiah(selectedAcc.current_balance)}</span>
                 </p>
               )}
             </div>
@@ -192,7 +192,7 @@ export function PayLiabilityModal({ liability, accounts, open, onClose, onSucces
                 value={amount}
                 onChange={e => setAmount(e.target.value)}
                 placeholder="100000"
-                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 font-mono text-base font-bold focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500"
+                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 tabular-nums text-base font-bold focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500"
               />
             </div>
 
@@ -204,7 +204,7 @@ export function PayLiabilityModal({ liability, accounts, open, onClose, onSucces
                 required
                 value={paymentDate}
                 onChange={e => setPaymentDate(e.target.value)}
-                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 text-sm font-mono focus:outline-none focus:border-emerald-500"
+                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 text-sm tabular-nums focus:outline-none focus:border-emerald-500"
               />
             </div>
 

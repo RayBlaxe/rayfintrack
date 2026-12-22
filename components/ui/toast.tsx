@@ -33,9 +33,15 @@ const ICONS = {
 }
 
 const STYLES: Record<ToastType, string> = {
-  success: 'bg-slate-900 dark:bg-slate-800 text-white border-slate-700/80',
-  error: 'bg-rose-600 text-white border-rose-500/80',
-  info: 'bg-slate-900 dark:bg-slate-800 text-white border-slate-700/80',
+  success: 'bg-popover text-popover-foreground border-border',
+  error: 'bg-destructive text-destructive-foreground border-transparent',
+  info: 'bg-popover text-popover-foreground border-border',
+}
+
+const ICON_STYLES: Record<ToastType, string> = {
+  success: 'text-income',
+  error: '',
+  info: 'text-info',
 }
 
 export function Toaster() {
@@ -62,7 +68,6 @@ export function Toaster() {
       <AnimatePresence>
         {toasts.map((t) => {
           const Icon = ICONS[t.type]
-          const isSuccess = t.type === 'success'
           return (
             <motion.div
               key={t.id}
@@ -71,7 +76,7 @@ export function Toaster() {
               exit={{ opacity: 0, y: 10, scale: 0.96 }}
               className={`flex items-center gap-2 px-4 py-2.5 rounded-2xl shadow-2xl border text-xs font-semibold w-fit max-w-full ${STYLES[t.type]}`}
             >
-              <Icon className={`h-4 w-4 shrink-0 ${isSuccess ? 'text-emerald-400' : ''}`} />
+              <Icon className={`h-4 w-4 shrink-0 ${ICON_STYLES[t.type]}`} />
               <span className="truncate">{t.message}</span>
             </motion.div>
           )

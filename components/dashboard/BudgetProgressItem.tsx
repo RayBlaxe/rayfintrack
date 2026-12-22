@@ -44,13 +44,13 @@ export function BudgetProgressItem({ budget, onClick }: Props) {
         <div className="text-right flex-shrink-0 ml-2">
           <span
             className={cn(
-              'font-bold font-mono text-xs',
+              'font-bold tabular-nums text-xs',
               isOver ? 'text-red-600 dark:text-red-400' : 'text-slate-900 dark:text-slate-100'
             )}
           >
             {formatRupiahCompact(spent)}
           </span>
-          <span className="text-slate-500 dark:text-slate-400 font-mono text-xs"> / {formatRupiahCompact(limit)}</span>
+          <span className="text-slate-500 dark:text-slate-400 tabular-nums text-xs"> / {formatRupiahCompact(limit)}</span>
         </div>
       </div>
 

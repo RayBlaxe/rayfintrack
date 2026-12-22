@@ -132,6 +132,30 @@ export function ListSkeleton({ rows = 6 }: { rows?: number }) {
   )
 }
 
+/** Skeleton for the profile health score card + stats grid. */
+export function ProfileStatsSkeleton() {
+  return (
+    <div className="flex flex-col gap-5 px-5" aria-busy="true" aria-label="Memuat ringkasan profil">
+      <div className="bg-card rounded-3xl p-5 border border-border flex items-center gap-4">
+        <Skeleton className="h-[76px] w-[76px] rounded-full shrink-0" />
+        <div className="flex-1 space-y-2">
+          <Skeleton className="h-3 w-36" />
+          <Skeleton className="h-5 w-24 rounded-full" />
+          <Skeleton className="h-3 w-44 max-w-full" />
+        </div>
+      </div>
+      <div className="grid grid-cols-2 gap-3">
+        {[0, 1, 2, 3].map((i) => (
+          <div key={i} className="bg-card rounded-2xl p-4 border border-border space-y-2">
+            <Skeleton className="h-3 w-24" />
+            <Skeleton className="h-6 w-20" />
+          </div>
+        ))}
+      </div>
+    </div>
+  )
+}
+
 /** Skeleton for the wallets hero + account groups. */
 export function WalletsSkeleton() {
   return (

@@ -1,7 +1,7 @@
 'use client'
 
 import { ChevronLeft, ChevronRight } from 'lucide-react'
-import { formatMonthYear } from '@/lib/formatters'
+import { formatMonthYear, resolveMonthDate } from '@/lib/formatters'
 import { cn } from '@/lib/utils'
 
 interface Props {
@@ -11,10 +11,10 @@ interface Props {
 }
 
 export function MonthPicker({ date, onChange, className }: Props) {
-  // Always jump from day 1 so a month with 29–31 days never skips a month
-  // (e.g. Jan 31 + 1 month → Feb 28/31 overflow).
+  // resolveMonthDate works from the month alone, so a 29–31 day month never
+  // skips one, and coming back to the current month restores today's date.
   const shiftMonth = (delta: number) => {
-    onChange(new Date(date.getFullYear(), date.getMonth() + delta, 1))
+    onChange(resolveMonthDate(date.getFullYear(), date.getMonth() + delta))
   }
   const prev = () => shiftMonth(-1)
   const next = () => shiftMonth(1)

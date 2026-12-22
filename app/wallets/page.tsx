@@ -55,8 +55,14 @@ export default function WalletsPage() {
 
   const { accounts, loading: accLoading, error: accError, refetch: refetchAccounts } = useAccounts()
   const { assets, loading: assetsLoading, error: assetsError, refetch: refetchAssets } = useAssets()
-  const { avgMonthlyExpense: historicalAvgExpense, hasHistory: hasExpenseHistory } =
-    useHistoricalMonthlyExpense(3)
+  const {
+    avgMonthlyExpense: historicalAvgExpense,
+    hasHistory: hasExpenseHistory,
+    loading: historyLoading,
+  } = useHistoricalMonthlyExpense(3)
+  // Net worth needs accounts + assets, runway needs the expense history. Wait for
+  // all of them so no partial total or false empty state is ever shown.
+  const pageLoading = accLoading || assetsLoading || historyLoading
 
   const liquidAccounts = useMemo(
     () => accounts.filter((a) => LIQUID_TYPES.includes(getBankTheme(a.account_name).type)),
@@ -125,7 +131,7 @@ export default function WalletsPage() {
           </div>
         )}
 
-        {accLoading ? (
+        {pageLoading ? (
           <WalletsSkeleton />
         ) : (
           <>
@@ -157,7 +163,7 @@ export default function WalletsPage() {
 
         {/* Account groups */}
         <div className="px-5 flex flex-col gap-4">
-          {!accLoading && (tab === 'all' || tab === 'liquid') && (
+          {!pageLoading && (tab === 'all' || tab === 'liquid') && (liquidAccounts.length > 0 || !accError) && (
             liquidAccounts.length > 0 ? (
               LIQUID_GROUPS.map((group) => (
                 <AccountGroup
@@ -201,7 +207,7 @@ export default function WalletsPage() {
           )}
 
           {/* Investment wallet accounts (RDN) live under Aset */}
-          {!accLoading && (tab === 'all' || tab === 'asset') && (
+          {!pageLoading && (tab === 'all' || tab === 'asset') && (
             <AccountGroup
               title="📈 Investasi (RDN)"
               accounts={accounts}
@@ -211,7 +217,7 @@ export default function WalletsPage() {
           )}
 
           {/* Assets */}
-          {(tab === 'all' || tab === 'asset') && orderedAssetTypes.map((type) => {
+          {!pageLoading && (tab === 'all' || tab === 'asset') && orderedAssetTypes.map((type) => {
             const items = assetsByType[type]
             return (
             <div key={type} className="bg-white dark:bg-[#111827] rounded-3xl border border-slate-200 dark:border-slate-800 shadow-sm dark:shadow-none overflow-hidden">
@@ -243,7 +249,7 @@ export default function WalletsPage() {
                       {a.notes && <p className="text-slate-500 dark:text-slate-400 text-xs mt-0.5">{a.notes}</p>}
                     </div>
                     <div className="flex items-center gap-2 sm:gap-3">
-                      <p className="text-slate-900 dark:text-slate-100 font-bold font-mono text-sm">{formatRupiahCompact(a.value)}</p>
+                      <p className="text-slate-900 dark:text-slate-100 font-bold tabular-nums text-sm">{formatRupiahCompact(a.value)}</p>
                       <button
                         onClick={() => setEditingAsset(a)}
                         className="text-slate-400 hover:text-emerald-600 dark:hover:text-emerald-400 transition-colors p-1"
@@ -266,7 +272,7 @@ export default function WalletsPage() {
             )
           })}
 
-          {assets.length === 0 && (tab === 'all' || tab === 'asset') && (
+          {!pageLoading && !assetsError && assets.length === 0 && (tab === 'all' || tab === 'asset') && (
             <div className="bg-white dark:bg-[#111827] rounded-3xl border border-dashed border-slate-300 dark:border-slate-700 p-8 text-center shadow-sm dark:shadow-none">
               <p className="text-4xl mb-3">🏦</p>
               <p className="text-slate-700 dark:text-slate-300 text-sm font-medium">Belum ada data aset.</p>

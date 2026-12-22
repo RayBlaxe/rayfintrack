@@ -242,7 +242,7 @@ export function PayBillModal({
             <p className="text-base font-bold text-slate-900 dark:text-slate-100">
               Pembayaran Tercatat!
             </p>
-            <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 font-mono">
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 tabular-nums">
               {formatRupiah(numericAmount)} • {bill.name}
             </p>
           </div>
@@ -259,7 +259,7 @@ export function PayBillModal({
                 Nominal Pembayaran (Rp) <span className="text-rose-500">*</span>
               </label>
               {numericAmount > 0 && (
-                <span className="text-xs font-bold font-mono tabular-nums text-emerald-600 dark:text-emerald-400">
+                <span className="text-xs font-bold tabular-nums text-emerald-600 dark:text-emerald-400">
                   {formatRupiah(numericAmount)}
                 </span>
               )}
@@ -284,7 +284,7 @@ export function PayBillModal({
                   if (error) setError('')
                 }}
                 placeholder="150.000"
-                className="w-full h-11 pl-10 pr-3.5 bg-slate-50 dark:bg-slate-900/80 border border-slate-300 dark:border-slate-700 rounded-xl text-sm font-mono tabular-nums font-bold text-slate-900 dark:text-slate-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/30 focus:border-emerald-600"
+                className="w-full h-11 pl-10 pr-3.5 bg-slate-50 dark:bg-slate-900/80 border border-slate-300 dark:border-slate-700 rounded-xl text-sm tabular-nums font-bold text-slate-900 dark:text-slate-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/30 focus:border-emerald-600"
               />
             </div>
           </div>
@@ -319,7 +319,7 @@ export function PayBillModal({
                   el.setCustomValidity('')
                 }
               }}
-              className="w-full h-11 px-3.5 bg-slate-50 dark:bg-slate-900/80 border border-slate-300 dark:border-slate-700 rounded-xl text-sm font-mono text-slate-900 dark:text-slate-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/30 focus:border-emerald-600"
+              className="w-full h-11 px-3.5 bg-slate-50 dark:bg-slate-900/80 border border-slate-300 dark:border-slate-700 rounded-xl text-sm tabular-nums text-slate-900 dark:text-slate-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/30 focus:border-emerald-600"
             />
             {paymentDate > todayDate && (
               <p className="text-[11px] font-semibold text-rose-600 dark:text-rose-400">
@@ -423,7 +423,6 @@ export function PayBillModal({
               checked={createTransaction && hasAccounts}
               disabled={!hasAccounts}
               onCheckedChange={setCreateTransaction}
-              className="data-[state=unchecked]:bg-slate-300 dark:data-[state=unchecked]:bg-slate-700 data-[state=checked]:bg-emerald-500"
             />
           </div>
 

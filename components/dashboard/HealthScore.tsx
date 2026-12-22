@@ -239,7 +239,7 @@ export function HealthScore({
               </div>
 
               <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
-                Skor dihitung secara deterministik dan transparan menggunakan **4 Pilar Standar Finansial (Skor Maksimum 100)**:
+                Skor dihitung secara deterministik dan transparan menggunakan <strong>4 Pilar Standar Finansial (Skor Maksimum 100)</strong>. Baseline = target bulananmu, atau total anggaran, atau pemasukan bulan ini (Rp 5.000.000 bila semuanya belum ada).
               </p>
 
               <div className="space-y-3 text-xs">
@@ -263,7 +263,8 @@ export function HealthScore({
                     <br />• ≥ 6 bulan: 30 poin (Sangat Aman)
                     <br />• ≥ 3 bulan: 24 poin (Cukup Baik)
                     <br />• ≥ 1 bulan: 18 poin (Waspada)
-                    <br />• &lt; 1 bulan: 0 - 12 poin (Kritis)
+                    <br />• &lt; 1 bulan: 4 - 12 poin (Kritis)
+                    <br />Tanpa riwayat pengeluaran bulan sebelumnya, poin dibatasi maksimal 18.
                   </p>
                 </div>
 
@@ -273,10 +274,11 @@ export function HealthScore({
                     <span className="text-amber-600 dark:text-amber-400">Maks 20 Poin</span>
                   </div>
                   <p className="text-slate-500 dark:text-slate-400 leading-normal">
-                    Mengukur rasio total liabilitas (kartu kredit + utang pribadi) terhadap cadangan penghasilan 3 bulan:
-                    <br />• Rasio ≤ 20%: 20 poin (Bebas Utang)
-                    <br />• Rasio 21% - 50%: 15 poin
-                    <br />• Rasio &gt; 100%: 0 - 5 poin
+                    Mengukur rasio total liabilitas (kartu kredit + utang pribadi) terhadap 3x baseline bulanan:
+                    <br />• Rasio ≤ 20%: 20 poin (Aman)
+                    <br />• Rasio &gt; 20% - 50%: 16 poin
+                    <br />• Rasio &gt; 50% - 80%: 11 poin
+                    <br />• Rasio &gt; 80%: 6 poin
                   </p>
                 </div>
 
@@ -286,9 +288,11 @@ export function HealthScore({
                     <span className="text-blue-600 dark:text-blue-400">Maks 15 Poin</span>
                   </div>
                   <p className="text-slate-500 dark:text-slate-400 leading-normal">
-                    Mengukur rasio total aset produktif/investasi dibanding pengeluaran bulanan:
-                    <br />• Nilai aset ≥ 2x pengeluaran: 15 poin
-                    <br />• Nilai aset ≥ 1x pengeluaran: 10 poin
+                    Mengukur total aset aktif di luar saldo rekening dibanding baseline bulanan:
+                    <br />• Nilai aset ≥ 2x baseline: 15 poin
+                    <br />• Nilai aset ≥ 1x baseline: 12 poin
+                    <br />• Ada aset, tapi &lt; 1x baseline: 8 poin
+                    <br />• Belum ada aset: 4 poin
                   </p>
                 </div>
               </div>

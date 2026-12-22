@@ -45,10 +45,10 @@ function BarItem({ label, sublabel, amount, actual, target, color, delay, status
           <span className="text-slate-500 dark:text-slate-400 text-xs ml-2 font-medium">({sublabel})</span>
         </div>
         <div className="text-right">
-          <span className={`text-sm font-bold font-mono ${isOver ? 'text-rose-600 dark:text-rose-400' : 'text-slate-900 dark:text-slate-100'}`}>
+          <span className={`text-sm font-bold tabular-nums ${isOver ? 'text-rose-600 dark:text-rose-400' : 'text-slate-900 dark:text-slate-100'}`}>
             {formatRupiahCompact(amount)}
           </span>
-          <span className="text-slate-500 dark:text-slate-400 text-xs ml-1 font-mono">({actual.toFixed(0)}%)</span>
+          <span className="text-slate-500 dark:text-slate-400 text-xs ml-1 tabular-nums">({actual.toFixed(0)}%)</span>
         </div>
       </div>
 

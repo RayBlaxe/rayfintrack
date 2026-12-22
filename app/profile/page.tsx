@@ -3,6 +3,7 @@
 import { useState, useMemo } from 'react'
 import { useTheme } from 'next-themes'
 import Link from 'next/link'
+import { ErrorBanner, ProfileStatsSkeleton } from '@/components/shared/StateFeedback'
 import { ThemeToggle } from '@/components/shared/ThemeToggle'
 import { useAuth } from '@/context/AuthContext'
 import { useAccounts } from '@/hooks/useAccounts'
@@ -38,16 +39,30 @@ import { getSupabaseClient } from '@/lib/supabase/client'
 
 export default function ProfilePage() {
   const { user, logout } = useAuth()
-  const { accounts } = useAccounts()
-  const { assets } = useAssets()
+  const { accounts, loading: accountsLoading, error: accountsError, refetch: refetchAccounts } = useAccounts()
+  const { assets, loading: assetsLoading, error: assetsError, refetch: refetchAssets } = useAssets()
   const date = useMemo(() => new Date(), [])
-  const { transactions } = useTransactions({ date, limit: 5000 })
-  const { budgets } = useBudgets(date)
+  const {
+    transactions,
+    loading: transactionsLoading,
+    error: transactionsError,
+    refetch: refetchTransactions,
+  } = useTransactions({ date, limit: 5000 })
+  const { budgets, loading: budgetsLoading, error: budgetsError, refetch: refetchBudgets } = useBudgets(date)
   const { categories } = useCategories()
   const { settings: userSettings } = useUserSettings()
-  const { avgMonthlyExpense: historicalAvgExpense, hasHistory: hasExpenseHistory } =
-    useHistoricalMonthlyExpense(3)
+  const {
+    avgMonthlyExpense: historicalAvgExpense,
+    hasHistory: hasExpenseHistory,
+    loading: historyLoading,
+  } = useHistoricalMonthlyExpense(3)
   const metrics = useDashboardMetrics(accounts, budgets as any, transactions, date, assets)
+
+  // Score and stats are only shown once every source has settled; partial data
+  // would render as "BELUM ADA DATA" / Rp 0.
+  const statsLoading =
+    accountsLoading || assetsLoading || transactionsLoading || budgetsLoading || historyLoading
+  const statsError = accountsError || assetsError || transactionsError || budgetsError
 
   // Password state
   const [oldPassword, setOldPassword] = useState('')
@@ -97,9 +112,8 @@ export default function ProfilePage() {
 
   const personalDebts = usePersonalDebtTotal()
 
-  const totalAssetValue = useMemo(() => {
-    return assets.reduce((s, a) => s + a.value, 0)
-  }, [assets])
+  // Same asset set as net worth everywhere else (computeNetWorth).
+  const totalAssetValue = metrics.assetValue ?? 0
 
   // 2. 4-Pillar Composite Score identical to Dashboard
   const healthResult = useMemo(() => {
@@ -232,6 +246,24 @@ export default function ProfilePage() {
           </div>
         </div>
 
+        {statsError && (
+          <div className="px-5">
+            <ErrorBanner
+              message={statsError}
+              onRetry={() => {
+                refetchAccounts()
+                refetchAssets()
+                refetchTransactions()
+                refetchBudgets()
+              }}
+            />
+          </div>
+        )}
+
+        {statsLoading ? (
+          <ProfileStatsSkeleton />
+        ) : (
+        <>
         {/* Health Score Gauge (Unified with Dashboard) */}
         <div className="mx-5 bg-white dark:bg-[#111827] rounded-3xl p-5 border border-slate-200 dark:border-slate-800 shadow-sm flex items-center justify-between">
           <div className="flex items-center gap-4">
@@ -323,6 +355,9 @@ export default function ProfilePage() {
             </p>
           </div>
         </div>
+
+        </>
+        )}
 
         {/* Feature Management Links */}
         <div className="mx-5 bg-white dark:bg-[#111827] rounded-3xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden divide-y divide-slate-100 dark:divide-slate-800">
@@ -576,7 +611,7 @@ export default function ProfilePage() {
                     <span className="text-amber-600 dark:text-amber-400">{healthResult.breakdown.liabilityScore} / 20 Poin</span>
                   </div>
                   <p className="text-slate-500 dark:text-slate-400 leading-normal">
-                    Rasio liabilitas kartu kredit & utang perorangan terhadap kapasitas finansial.
+                    Rasio kartu kredit & utang perorangan terhadap 3x baseline: ≤20% (20 pt), ≤50% (16 pt), ≤80% (11 pt), &gt;80% (6 pt).
                   </p>
                 </div>
 
@@ -586,7 +621,7 @@ export default function ProfilePage() {
                     <span className="text-blue-600 dark:text-blue-400">{healthResult.breakdown.savingsScore} / 15 Poin</span>
                   </div>
                   <p className="text-slate-500 dark:text-slate-400 leading-normal">
-                    Rasio total aset produktif terhadap pengeluaran bulanan.
+                    Total aset aktif di luar saldo rekening dibanding baseline: ≥2x (15 pt), ≥1x (12 pt), &lt;1x (8 pt), belum ada (4 pt).
                   </p>
                 </div>
               </div>

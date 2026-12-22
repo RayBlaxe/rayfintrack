@@ -140,13 +140,13 @@ export function RecentTransactions({ transactions, title = 'Aktivitas Terkini', 
                   </span>
                 </div>
                 {/* Amount — stacked under the title on mobile so the title keeps its width */}
-                <p className={cn('sm:hidden mt-1 text-sm font-bold font-mono', amountColor(txn.flow_type))}>
+                <p className={cn('sm:hidden mt-1 text-sm font-bold tabular-nums', amountColor(txn.flow_type))}>
                   {amountSign(txn.flow_type)}{formatRupiah(txn.amount)}
                 </p>
               </div>
 
               {/* Amount — desktop */}
-              <p className={cn('hidden sm:block text-sm font-bold font-mono flex-shrink-0', amountColor(txn.flow_type))}>
+              <p className={cn('hidden sm:block text-sm font-bold tabular-nums flex-shrink-0', amountColor(txn.flow_type))}>
                 {amountSign(txn.flow_type)}{formatRupiah(txn.amount)}
               </p>
 
@@ -224,7 +224,7 @@ export function RecentTransactions({ transactions, title = 'Aktivitas Terkini', 
             >
               <div className="px-3 pb-2">
                 <p className="text-sm font-bold text-slate-900 dark:text-slate-100 truncate">{txTitle(actionTx)}</p>
-                <p className="text-xs font-mono text-slate-500 dark:text-slate-400">
+                <p className="text-xs tabular-nums text-slate-500 dark:text-slate-400">
                   {formatRupiah(actionTx.amount)} · {formatDateShort(actionTx.transaction_date)}
                 </p>
               </div>
@@ -293,7 +293,7 @@ export function RecentTransactions({ transactions, title = 'Aktivitas Terkini', 
                   <p className="text-sm font-semibold text-slate-700 dark:text-slate-200 truncate mt-0.5">
                     {txTitle(confirmTx)}
                   </p>
-                  <p className="text-xs text-slate-500 dark:text-slate-400 font-mono mt-0.5">
+                  <p className="text-xs text-slate-500 dark:text-slate-400 tabular-nums mt-0.5">
                     {formatRupiah(confirmTx.amount)} · {formatDateShort(confirmTx.transaction_date)}
                   </p>
                 </div>
@@ -340,7 +340,7 @@ export function RecentTransactions({ transactions, title = 'Aktivitas Terkini', 
               <p className="font-semibold truncate max-w-[180px] sm:max-w-[260px]">
                 Dihapus: {undoSnapshot.description || undoSnapshot.category}
               </p>
-              <p className="text-slate-400 font-mono text-[11px]">{formatRupiah(undoSnapshot.amount)}</p>
+              <p className="text-slate-400 tabular-nums text-[11px]">{formatRupiah(undoSnapshot.amount)}</p>
             </div>
             <button
               onClick={handleUndo}

@@ -94,7 +94,7 @@ export function EditBudgetModal({ budget, open, onClose, onSaved }: Props) {
                 Ubah Anggaran
               </h2>
               <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                {budget.category} • <span className="font-mono">{budget.month_year}</span>
+                {budget.category} • <span className="tabular-nums">{budget.month_year}</span>
               </p>
             </div>
             <button
@@ -108,7 +108,7 @@ export function EditBudgetModal({ budget, open, onClose, onSaved }: Props) {
           <form onSubmit={handleUpdate} className="space-y-4">
             <div className="p-3 bg-slate-50 dark:bg-slate-900/60 rounded-xl border border-slate-200/70 dark:border-slate-800 flex justify-between items-center text-xs">
               <span className="text-slate-500 dark:text-slate-400">Pengeluaran Saat Ini:</span>
-              <span className="font-bold font-mono text-rose-600 dark:text-rose-400">
+              <span className="font-bold tabular-nums text-rose-600 dark:text-rose-400">
                 {formatRupiah(budget.spent)}
               </span>
             </div>
@@ -126,7 +126,7 @@ export function EditBudgetModal({ budget, open, onClose, onSaved }: Props) {
                   setLimitAmount(e.target.value)
                   if (error) setError('')
                 }}
-                className="w-full h-11 px-3 bg-slate-50 dark:bg-slate-900/80 border border-slate-300 dark:border-slate-700 rounded-xl text-sm font-mono text-slate-900 dark:text-slate-100 focus:outline-none focus:border-emerald-600 font-bold"
+                className="w-full h-11 px-3 bg-slate-50 dark:bg-slate-900/80 border border-slate-300 dark:border-slate-700 rounded-xl text-sm tabular-nums text-slate-900 dark:text-slate-100 focus:outline-none focus:border-emerald-600 font-bold"
                 required
               />
             </div>

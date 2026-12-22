@@ -237,7 +237,8 @@ export default function DashboardPage() {
           goals={goals}
           todayFoodExpense={todayFoodExpense}
           foodDailyLimit={dailySettings.foodDailyLimit}
-          safeToSpendDaily={metrics.safeToSpendDaily ?? 0}
+          // The overbudget alert talks about "bulan ini", so never feed it a past month.
+          safeToSpendDaily={isCurrentMonth ? metrics.safeToSpendDaily ?? 0 : 0}
         />
 
         {/* Month navigation */}
@@ -265,6 +266,10 @@ export default function DashboardPage() {
                   monthExpense={metrics.totalExpenseThisMonth}
                   monthIncome={metrics.totalIncomeThisMonth}
                   unpaidBillsThisMonth={metrics.unpaidBillsThisMonth}
+                  totalBudget={metrics.totalBudgetThisMonth}
+                  overBudgetAmount={metrics.overBudgetAmount}
+                  liquidAssets={metrics.liquidAssets}
+                  daysRemaining={metrics.daysRemainingInMonth}
                   isPastMonth={!isCurrentMonth}
                   periodLabel={formatMonthYear(date)}
                 />

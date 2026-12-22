@@ -15,9 +15,10 @@ import {
 import { RealtimeProvider } from '@/components/dashboard/RealtimeProvider'
 import { Header } from '@/components/layout/Header'
 import { MonthPicker } from '@/components/shared/MonthPicker'
+import { ErrorBanner } from '@/components/shared/StateFeedback'
+import { Skeleton } from '@/components/ui/skeleton'
 import { useTransactions } from '@/hooks/useTransactions'
 import { useAccounts } from '@/hooks/useAccounts'
-import { useAssets } from '@/hooks/useAssets'
 import { useBudgets } from '@/hooks/useBudgets'
 import { useCategories } from '@/hooks/useCategories'
 import { useUserSettings } from '@/hooks/useUserSettings'
@@ -65,7 +66,7 @@ function CashflowTooltip({
           <span className="h-2 w-2 rounded-full bg-emerald-500" />
           Pemasukan
         </span>
-        <span className="font-mono font-bold text-emerald-600 dark:text-emerald-400">
+        <span className="tabular-nums font-bold text-emerald-600 dark:text-emerald-400">
           {formatRupiah(pemasukan)}
         </span>
       </div>
@@ -74,7 +75,7 @@ function CashflowTooltip({
           <span className="h-2 w-2 rounded-full bg-rose-500" />
           Pengeluaran
         </span>
-        <span className="font-mono font-bold text-rose-600 dark:text-rose-400">
+        <span className="tabular-nums font-bold text-rose-600 dark:text-rose-400">
           {formatRupiah(pengeluaran)}
         </span>
       </div>
@@ -82,19 +83,44 @@ function CashflowTooltip({
   )
 }
 
+function MetricCardSkeleton({ label }: { label: string }) {
+  return (
+    <div
+      aria-busy="true"
+      aria-label={label}
+      className="p-5 rounded-3xl bg-card border border-border shadow-sm space-y-2"
+    >
+      <Skeleton className="h-3.5 w-36" />
+      <Skeleton className="h-8 w-40" />
+      <Skeleton className="h-3.5 w-52 max-w-full" />
+    </div>
+  )
+}
+
 export default function InsightsPage() {
   const [date, setDate] = useState(new Date())
-  const { transactions, loading: txLoading } = useTransactions({ date, limit: 5000 })
-  const { accounts, loading: accLoading } = useAccounts()
-  const { assets } = useAssets()
-  const { budgets } = useBudgets(date)
+  const {
+    transactions,
+    monthPending: txPending,
+    error: txError,
+    refetch: refetchTransactions,
+  } = useTransactions({ date, limit: 5000 })
+  const {
+    accounts,
+    loading: accLoading,
+    error: accError,
+    refetch: refetchAccounts,
+  } = useAccounts()
+  const { budgets, loading: budgetsLoading } = useBudgets(date)
   const { categories } = useCategories()
   const { settings: userSettings } = useUserSettings()
   const {
     avgMonthlyExpense: historicalAvgExpense,
     hasHistory: hasExpenseHistory,
     monthsWithData: historicalMonthsWithData,
+    loading: historyLoading,
   } = useHistoricalMonthlyExpense(3)
+  const loadError = txError || accError
 
   // 6-month cashflow ending this month
   const [cashflowTx, setCashflowTx] = useState<Transaction[]>([])
@@ -163,10 +189,6 @@ export default function InsightsPage() {
       .filter((a) => !isDebtAccountName(a.account_name))
       .reduce((s, a) => s + a.current_balance, 0)
   }, [accounts])
-
-  const totalAssetValue = useMemo(() => {
-    return assets.reduce((s, a) => s + a.value, 0)
-  }, [assets])
 
   // 2. Spending per Post / Kategori
   const categorySpendingList = useMemo(() => {
@@ -299,6 +321,8 @@ export default function InsightsPage() {
   // 5. Top category & anomaly
   const topCategory = categorySpendingList[0]
 
+  const allocationPending = txPending || budgetsLoading
+
   return (
     <RealtimeProvider>
       <Header date={date} onDateChange={setDate} title="Financial Insights" />
@@ -313,9 +337,22 @@ export default function InsightsPage() {
           <MonthPicker date={date} onChange={setDate} />
         </div>
 
+        {loadError && (
+          <ErrorBanner
+            message={loadError}
+            onRetry={() => {
+              refetchTransactions()
+              refetchAccounts()
+            }}
+          />
+        )}
+
         {/* Top Metric Cards (Runway & Anomali) */}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           {/* Runway */}
+          {accLoading || historyLoading ? (
+            <MetricCardSkeleton label="Memuat emergency runway" />
+          ) : (
           <div className="p-5 rounded-3xl bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 shadow-sm flex items-center justify-between">
             <div>
               <div className="flex items-center gap-2 mb-1">
@@ -325,7 +362,7 @@ export default function InsightsPage() {
                 </span>
               </div>
               <div
-                className={`text-3xl font-black font-mono ${
+                className={`text-3xl font-black tabular-nums ${
                   runwayMonths === null
                     ? 'text-slate-400 dark:text-slate-500 text-xl'
                     : 'text-emerald-600 dark:text-emerald-400'
@@ -343,8 +380,12 @@ export default function InsightsPage() {
               <ShieldCheck className="w-6 h-6 text-emerald-600 dark:text-emerald-400" />
             </div>
           </div>
+          )}
 
           {/* Top Expense Category */}
+          {txPending ? (
+            <MetricCardSkeleton label="Memuat pos pengeluaran terbesar" />
+          ) : (
           <div className="p-5 rounded-3xl bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 shadow-sm flex items-center justify-between">
             <div>
               <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Pos Pengeluaran Terbesar</span>
@@ -358,7 +399,7 @@ export default function InsightsPage() {
                   <span>Belum ada belanja</span>
                 )}
               </div>
-              <p className="text-xs font-mono font-semibold text-rose-600 dark:text-rose-400 mt-1">
+              <p className="text-xs tabular-nums font-semibold text-rose-600 dark:text-rose-400 mt-1">
                 {topCategory ? `${formatRupiah(topCategory.amount)} (${Math.round((topCategory.amount / (totalExpense || 1)) * 100)}% dari total)` : 'Belum ada pengeluaran'}
               </p>
             </div>
@@ -366,6 +407,7 @@ export default function InsightsPage() {
               <AlertTriangle className="w-6 h-6 text-rose-600 dark:text-rose-400" />
             </div>
           </div>
+          )}
         </div>
 
         {/* Cashflow 6 Bulan */}
@@ -451,12 +493,24 @@ export default function InsightsPage() {
               <PieChart className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
               <span>Distribusi Pos Pengeluaran (Post Graph)</span>
             </h2>
-            <span className="text-xs font-mono font-bold text-slate-500 dark:text-slate-400">
-              Total: {formatRupiah(totalExpense)}
+            <span className="text-xs tabular-nums font-bold text-slate-500 dark:text-slate-400">
+              {txPending ? <Skeleton className="h-4 w-28" /> : `Total: ${formatRupiah(totalExpense)}`}
             </span>
           </div>
 
-          {categorySpendingList.length === 0 ? (
+          {txPending ? (
+            <div className="space-y-4 pt-1" aria-busy="true" aria-label="Memuat pos pengeluaran">
+              {[0, 1, 2, 3].map((i) => (
+                <div key={i} className="space-y-1.5">
+                  <div className="flex justify-between">
+                    <Skeleton className="h-4 w-36" />
+                    <Skeleton className="h-4 w-24" />
+                  </div>
+                  <Skeleton className="h-3 w-full rounded-full" />
+                </div>
+              ))}
+            </div>
+          ) : categorySpendingList.length === 0 ? (
             <div className="py-10 text-center text-slate-400 text-sm">
               Belum ada catatan pengeluaran pada periode ini.
             </div>
@@ -479,7 +533,7 @@ export default function InsightsPage() {
                         <span>{item.emoji}</span>
                         <span>{item.category}</span>
                       </div>
-                      <div className="flex items-center gap-2.5 font-mono">
+                      <div className="flex items-center gap-2.5 tabular-nums">
                         <span className="text-slate-400 text-[11px]">({sharePct}%)</span>
                         <span className="font-bold text-slate-900 dark:text-slate-100">{formatRupiah(item.amount)}</span>
                       </div>
@@ -505,19 +559,34 @@ export default function InsightsPage() {
               Evaluasi Alokasi 50 / 30 / 20
             </h2>
             <span className="text-xs text-slate-500 dark:text-slate-400">
-              Acuan: {formatRupiah(budget503020.effectiveBaseline)}
+              {allocationPending ? (
+                <Skeleton className="h-4 w-28" />
+              ) : (
+                `Acuan: ${formatRupiah(budget503020.effectiveBaseline)}`
+              )}
             </span>
           </div>
 
+          {allocationPending ? (
+            <div
+              className="grid grid-cols-1 sm:grid-cols-3 gap-3"
+              aria-busy="true"
+              aria-label="Memuat evaluasi alokasi"
+            >
+              {[0, 1, 2].map((i) => (
+                <Skeleton key={i} className="h-[126px] rounded-2xl" />
+              ))}
+            </div>
+          ) : (
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-center">
             {/* Needs */}
             <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200/80 dark:border-slate-800">
               <p className="text-xs font-semibold text-slate-500 dark:text-slate-400">Kebutuhan Pokok (Needs)</p>
               <p className="text-xs text-slate-400 mt-0.5">Target: 50%</p>
-              <p className="text-2xl font-black font-mono text-emerald-600 dark:text-emerald-400 mt-1">
+              <p className="text-2xl font-black tabular-nums text-emerald-600 dark:text-emerald-400 mt-1">
                 {ratios.needsPct}%
               </p>
-              <p className="text-xs font-mono font-medium text-slate-600 dark:text-slate-400 mt-1">
+              <p className="text-xs tabular-nums font-medium text-slate-600 dark:text-slate-400 mt-1">
                 {formatRupiahCompact(ratios.needsAmount)}
               </p>
             </div>
@@ -526,10 +595,10 @@ export default function InsightsPage() {
             <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200/80 dark:border-slate-800">
               <p className="text-xs font-semibold text-slate-500 dark:text-slate-400">Gaya Hidup & Keinginan (Wants)</p>
               <p className="text-xs text-slate-400 mt-0.5">Target: 30%</p>
-              <p className="text-2xl font-black font-mono text-amber-600 dark:text-amber-400 mt-1">
+              <p className="text-2xl font-black tabular-nums text-amber-600 dark:text-amber-400 mt-1">
                 {ratios.wantsPct}%
               </p>
-              <p className="text-xs font-mono font-medium text-slate-600 dark:text-slate-400 mt-1">
+              <p className="text-xs tabular-nums font-medium text-slate-600 dark:text-slate-400 mt-1">
                 {formatRupiahCompact(ratios.wantsAmount)}
               </p>
             </div>
@@ -538,14 +607,15 @@ export default function InsightsPage() {
             <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200/80 dark:border-slate-800">
               <p className="text-xs font-semibold text-slate-500 dark:text-slate-400">Tabungan & Investasi (Savings)</p>
               <p className="text-xs text-slate-400 mt-0.5">Target: 20%</p>
-              <p className="text-2xl font-black font-mono text-indigo-600 dark:text-indigo-400 mt-1">
+              <p className="text-2xl font-black tabular-nums text-indigo-600 dark:text-indigo-400 mt-1">
                 {ratios.savingsPct}%
               </p>
-              <p className="text-xs font-mono font-medium text-slate-600 dark:text-slate-400 mt-1">
+              <p className="text-xs tabular-nums font-medium text-slate-600 dark:text-slate-400 mt-1">
                 {formatRupiahCompact(ratios.savingsAmount)}
               </p>
             </div>
           </div>
+          )}
         </section>
       </div>
     </RealtimeProvider>

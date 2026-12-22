@@ -36,9 +36,12 @@ export function DailyBudgetCard({
   const generalLimit = settings.useAutoGeneral
     ? (safeToSpendDaily > 0 ? safeToSpendDaily : 0)
     : settings.generalDailyLimit
-  const generalPct = generalLimit > 0 ? (todayTotalExpense / generalLimit) * 100 : 0
   const generalRemaining = generalLimit - todayTotalExpense
   const isGeneralOver = generalRemaining < 0
+  const generalPct =
+    generalLimit > 0 ? (todayTotalExpense / generalLimit) * 100 : isGeneralOver ? 100 : 0
+  // Negative safe-to-spend = the monthly budget is already exceeded.
+  const isMonthOverBudget = safeToSpendDaily < 0
 
   return (
     <>
@@ -120,7 +123,9 @@ export function DailyBudgetCard({
 
           {hasMonthlyBudget && foodLimit > 0 && foodLimit > safeToSpendDaily && (
             <p className="text-[10px] text-amber-600 dark:text-amber-400 font-medium">
-              Target makan lebih besar dari Safe to Spend hari ini ({formatRupiahCompact(safeToSpendDaily)}).
+              {isMonthOverBudget
+                ? 'Anggaran bulan ini sudah terlampaui, jadi target makan ini tidak lagi tertutup anggaran.'
+                : `Target makan lebih besar dari Safe to Spend hari ini (${formatRupiahCompact(safeToSpendDaily)}).`}
             </p>
           )}
         </div>
@@ -162,6 +167,9 @@ export function DailyBudgetCard({
                 <p className="text-slate-900 dark:text-slate-100 text-xs font-bold">Total Pengeluaran Hari Ini</p>
                 <p className="text-[10px] text-slate-500 dark:text-slate-400">
                   {settings.useAutoGeneral ? 'Safe to Spend' : 'Target'}: {formatRupiahCompact(generalLimit)}
+                  {settings.useAutoGeneral && isMonthOverBudget && (
+                    <span className="text-expense font-semibold"> · overbudget</span>
+                  )}
                 </p>
               </div>
             </div>

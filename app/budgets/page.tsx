@@ -125,7 +125,7 @@ export default function BudgetsPage() {
             {loading ? (
               <Skeleton className="h-4 w-16" />
             ) : (
-              <p className="text-sm font-black font-mono text-slate-900 dark:text-slate-50">{formatRupiahCompact(totalLimit)}</p>
+              <p className="text-sm font-black tabular-nums text-slate-900 dark:text-slate-50">{formatRupiahCompact(totalLimit)}</p>
             )}
           </div>
           <div className="bg-white dark:bg-[#111827] p-3.5 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm transition-colors">
@@ -133,7 +133,7 @@ export default function BudgetsPage() {
             {loading ? (
               <Skeleton className="h-4 w-16" />
             ) : (
-              <p className="text-sm font-black font-mono text-rose-600 dark:text-rose-400">{formatRupiahCompact(totalSpent)}</p>
+              <p className="text-sm font-black tabular-nums text-rose-600 dark:text-rose-400">{formatRupiahCompact(totalSpent)}</p>
             )}
           </div>
           <div className="bg-white dark:bg-[#111827] p-3.5 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm transition-colors">
@@ -141,7 +141,7 @@ export default function BudgetsPage() {
             {loading ? (
               <Skeleton className="h-4 w-16" />
             ) : (
-              <p className="text-sm font-black font-mono text-amber-600 dark:text-amber-400">{overBudget} Kat</p>
+              <p className="text-sm font-black tabular-nums text-amber-600 dark:text-amber-400">{overBudget} Kat</p>
             )}
           </div>
         </div>
@@ -174,7 +174,7 @@ export default function BudgetsPage() {
                   <Utensils className="h-3.5 w-3.5" />
                   <span className="text-[11px] font-bold">Makanan &amp; Minum</span>
                 </div>
-                <p className="text-base font-black font-mono text-slate-900 dark:text-slate-100">
+                <p className="text-base font-black tabular-nums text-slate-900 dark:text-slate-100">
                   {formatRupiahCompact(dailySettings.foodDailyLimit)}
                   <span className="text-[10px] font-normal text-slate-500 dark:text-slate-400">/hari</span>
                 </p>
@@ -187,7 +187,7 @@ export default function BudgetsPage() {
                   <Wallet className="h-3.5 w-3.5" />
                   <span className="text-[11px] font-bold">Total Harian</span>
                 </div>
-                <p className="text-base font-black font-mono text-slate-900 dark:text-slate-100">
+                <p className="text-base font-black tabular-nums text-slate-900 dark:text-slate-100">
                   {dailySettings.useAutoGeneral ? (
                     <span className="text-emerald-700 dark:text-emerald-400">Otomatis</span>
                   ) : (

@@ -103,7 +103,7 @@ export function BillCard({
         <div className="flex flex-col items-end gap-1 shrink-0 text-right">
           <p
             className={cn(
-              'font-mono tabular-nums text-sm font-bold leading-tight',
+              'tabular-nums text-sm font-bold leading-tight',
               isCreditCard
                 ? 'text-rose-600 dark:text-rose-400'
                 : 'text-slate-950 dark:text-slate-50'
@@ -269,7 +269,7 @@ export function BillCard({
             </p>
             <p
               className={cn(
-                'font-mono tabular-nums font-bold text-sm sm:text-base leading-tight whitespace-nowrap',
+                'tabular-nums font-bold text-sm sm:text-base leading-tight whitespace-nowrap',
                 isCreditCard
                   ? 'text-rose-600 dark:text-rose-400'
                   : 'text-slate-950 dark:text-slate-50'

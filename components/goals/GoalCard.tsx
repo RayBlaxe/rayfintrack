@@ -140,9 +140,9 @@ export function GoalCard({ goal, index, onUpdateAmount, onEdit, onDelete }: Prop
             {/* Progress text */}
             <div className="mt-3">
               <div className="flex items-baseline gap-1.5">
-                <span className="text-emerald-700 dark:text-emerald-400 font-black font-mono text-lg">{formatRupiahCompact(goal.current_amount)}</span>
-                <span className="text-slate-500 dark:text-slate-400 font-mono text-xs">/ {formatRupiahCompact(goal.target_amount)}</span>
-                <span className="ml-auto text-slate-700 dark:text-slate-300 text-xs font-bold font-mono">{pct.toFixed(0)}%</span>
+                <span className="text-emerald-700 dark:text-emerald-400 font-black tabular-nums text-lg">{formatRupiahCompact(goal.current_amount)}</span>
+                <span className="text-slate-500 dark:text-slate-400 tabular-nums text-xs">/ {formatRupiahCompact(goal.target_amount)}</span>
+                <span className="ml-auto text-slate-700 dark:text-slate-300 text-xs font-bold tabular-nums">{pct.toFixed(0)}%</span>
               </div>
 
               {/* Progress bar */}

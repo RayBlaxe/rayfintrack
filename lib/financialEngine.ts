@@ -6,7 +6,48 @@
  * - 4-Pillar Composite Financial Health Score (0-100)
  */
 
+import type { Account, Asset } from '@/types'
+import { isDebtAccountName } from './bankThemes'
 import { LOCAL_FINANCIAL_SETTINGS_KEY, userScopedKey } from './userSettings'
+
+export interface NetWorthResult {
+  /** Balance of every non credit card / paylater account. */
+  liquidAssets: number
+  /** Outstanding credit card / paylater debt, as a positive number. */
+  ccDebt: number
+  /** Value of the assets that count (see countsTowardNetWorth). */
+  assetValue: number
+  netWorth: number
+}
+
+/**
+ * Whether an asset counts toward net worth:
+ * - linked assets (account_id set) already live in that account's balance
+ * - TERJUAL / DILIKUIDASI assets are no longer owned
+ */
+export function countsTowardNetWorth(asset: Pick<Asset, 'account_id' | 'status'>): boolean {
+  return !asset.account_id && (asset.status ?? 'AKTIF') === 'AKTIF'
+}
+
+/** Single source of truth for net worth: liquid + counted assets − card debt. */
+export function computeNetWorth(
+  accounts: Pick<Account, 'account_name' | 'current_balance'>[],
+  assets: Pick<Asset, 'account_id' | 'status' | 'value'>[]
+): NetWorthResult {
+  let liquidAssets = 0
+  let ccDebt = 0
+  for (const account of accounts) {
+    const balance = Number(account.current_balance) || 0
+    if (isDebtAccountName(account.account_name)) ccDebt += Math.abs(Math.min(balance, 0))
+    else liquidAssets += balance
+  }
+
+  const assetValue = assets
+    .filter(countsTowardNetWorth)
+    .reduce((sum, asset) => sum + (Number(asset.value) || 0), 0)
+
+  return { liquidAssets, ccDebt, assetValue, netWorth: liquidAssets + assetValue - ccDebt }
+}
 
 export interface Budget503020Result {
   effectiveBaseline: number

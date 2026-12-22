@@ -25,24 +25,26 @@ export function extractDigits(raw: string): string {
   return raw.replace(/\D/g, '')
 }
 
-export function formatRupiahCompact(amount: number): string {
-  const abs = Math.abs(amount)
-  let s: string
-  if (abs >= 1_000_000_000) s = `Rp ${(abs / 1_000_000_000).toFixed(1)}M`
-  else if (abs >= 1_000_000)  s = `Rp ${(abs / 1_000_000).toFixed(1)}jt`
-  else if (abs >= 1_000)      s = `Rp ${Math.round(abs / 1_000)}rb`
-  else                        s = `Rp ${abs}`
-  return amount < 0 ? `-${s}` : s
+/** One decimal with the Indonesian decimal comma (1.5 → "1,5"). */
+function toDecimalComma(value: number): string {
+  return value.toFixed(1).replace('.', ',')
 }
 
+/** Unsigned compact magnitude: "1,5jt", "250rb", "2,0M", "900". */
+function compactMagnitude(abs: number): string {
+  if (abs >= 1_000_000_000) return `${toDecimalComma(abs / 1_000_000_000)}M`
+  if (abs >= 1_000_000) return `${toDecimalComma(abs / 1_000_000)}jt`
+  if (abs >= 1_000) return `${Math.round(abs / 1_000)}rb`
+  return `${Math.round(abs)}`
+}
+
+export function formatRupiahCompact(amount: number): string {
+  return `${amount < 0 ? '-' : ''}Rp ${compactMagnitude(Math.abs(amount))}`
+}
+
+/** Same as formatRupiahCompact without the "Rp" prefix, for very tight cells. */
 export function formatRupiahUltraCompact(amount: number): string {
-  const abs = Math.abs(amount)
-  let s: string
-  if (abs >= 1_000_000_000) s = `${(abs / 1_000_000_000).toFixed(1)}M`
-  else if (abs >= 1_000_000)  s = `${(abs / 1_000_000).toFixed(1)}JT`
-  else if (abs >= 1_000)      s = `${Math.round(abs / 1_000)}RB`
-  else                        s = `${abs}`
-  return amount < 0 ? `-${s}` : s
+  return `${amount < 0 ? '-' : ''}${compactMagnitude(Math.abs(amount))}`
 }
 
 export function formatDate(dateStr: string): string {
@@ -86,6 +88,20 @@ export function getEndOfMonth(date: Date): string {
 export function getDaysRemainingInMonth(date: Date = new Date()): number {
   const lastDay = new Date(date.getFullYear(), date.getMonth() + 1, 0).getDate()
   return Math.max(lastDay - date.getDate() + 1, 1)
+}
+
+/**
+ * Representative date for a month picked in the UI: today for the current
+ * month (so day-based figures stay correct), the last day for past months
+ * (the month is complete), the first day for future months.
+ * `monthIndex` is 0-based and may overflow into neighbouring years.
+ */
+export function resolveMonthDate(year: number, monthIndex: number, now: Date = new Date()): Date {
+  const firstDay = new Date(year, monthIndex, 1)
+  const currentMonthStart = new Date(now.getFullYear(), now.getMonth(), 1)
+  if (firstDay.getTime() === currentMonthStart.getTime()) return new Date(now)
+  if (firstDay < currentMonthStart) return new Date(year, monthIndex + 1, 0)
+  return firstDay
 }
 
 export function parseMonthYear(key: string): Date {

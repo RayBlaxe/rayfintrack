@@ -4,7 +4,7 @@ import { useState, useEffect } from 'react'
 import { motion } from 'framer-motion'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Bell, Volume2 } from 'lucide-react'
-import { formatRupiah } from '@/lib/formatters'
+import { formatRupiah, getMonthYearKey } from '@/lib/formatters'
 import { BudgetWithSpending, Account, Goal } from '@/types'
 import { isDebtAccountName } from '@/lib/bankThemes'
 
@@ -120,10 +120,11 @@ export function NotificationModal({
     // 3. Safe to Spend Warning
     if (safeToSpendDaily < 0) {
       list.push({
-        id: 'safe-to-spend-negative',
+        // Month in the id so "read" in one month doesn't mute the next one.
+        id: `safe-to-spend-negative-${getMonthYearKey(now)}`,
         type: 'DANGER',
-        title: 'Anggaran Bulanan Sudah Habis',
-        message: 'Pengeluaran bulan ini telah melampaui seluruh pagu anggaran belanja. Disarankan rem pengeluaran non-primer.',
+        title: 'Anggaran Bulanan Terlampaui',
+        message: 'Pengeluaran bulan ini beserta tagihan yang belum dibayar sudah melampaui total pagu anggaran. Disarankan rem pengeluaran non-primer.',
         timestamp: timeStr,
         icon: '🛑',
       })

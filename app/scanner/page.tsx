@@ -335,7 +335,7 @@ export default function ScannerPage() {
 
       {/* Error */}
       {error && (
-        <div className="mx-5 bg-rose-50 dark:bg-rose-950/20 border border-rose-200 dark:rose-900/40 rounded-2xl p-4">
+        <div className="mx-5 bg-rose-50 dark:bg-rose-950/20 border border-rose-200 dark:border-rose-900/40 rounded-2xl p-4">
           <p className="text-rose-700 dark:text-rose-400 text-sm font-medium">⚠️ {error}</p>
         </div>
       )}
@@ -374,7 +374,7 @@ export default function ScannerPage() {
                   Total Belanja
                 </label>
                 <div className="relative flex items-center">
-                  <span className="absolute left-3.5 text-sm font-bold font-mono text-slate-400 dark:text-slate-500">
+                  <span className="absolute left-3.5 text-sm font-bold tabular-nums text-slate-400 dark:text-slate-500">
                     Rp
                   </span>
                   <input
@@ -384,7 +384,7 @@ export default function ScannerPage() {
                     value={formatNumberWithSeparators(amount)}
                     onChange={(e) => handleAmountChange(e.target.value)}
                     placeholder="0"
-                    className="w-full pl-10 pr-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-900 text-rose-600 dark:text-rose-400 text-lg font-black font-mono focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 disabled:opacity-60"
+                    className="w-full pl-10 pr-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-900 text-rose-600 dark:text-rose-400 text-lg font-black tabular-nums focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 disabled:opacity-60"
                   />
                 </div>
               </div>
@@ -439,7 +439,7 @@ export default function ScannerPage() {
                     max={getTodayWib()}
                     value={transactionDate}
                     onChange={(e) => setTransactionDate(e.target.value)}
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-900 text-slate-900 dark:text-slate-100 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 disabled:opacity-60"
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-900 text-slate-900 dark:text-slate-100 text-sm tabular-nums focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 disabled:opacity-60"
                   />
                 </div>
               </div>

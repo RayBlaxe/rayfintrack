@@ -1,5 +1,5 @@
 'use client'
-import { TrendingUp, TrendingDown, ArrowRight } from 'lucide-react'
+import { AlertTriangle, TrendingUp, TrendingDown, ArrowRight } from 'lucide-react'
 import { motion } from 'framer-motion'
 import { formatRupiah, formatRupiahCompact } from '@/lib/formatters'
 
@@ -10,10 +10,53 @@ interface Props {
   monthExpense: number
   monthIncome: number
   unpaidBillsThisMonth?: number
+  /** Sum of this month's category budgets; 0 means no budget has been set. */
+  totalBudget: number
+  /** How far spending + unpaid bills exceed the budget; > 0 means overbudget. */
+  overBudgetAmount: number
+  liquidAssets: number
+  daysRemaining: number
   /** True when the dashboard is viewing a past (already completed) month. */
   isPastMonth?: boolean
   /** e.g. "November 2026" — used as the hero label for past months. */
   periodLabel?: string
+}
+
+/** Says exactly how the headline number was derived (mirrors useDashboardMetrics). */
+function getCalculationBasis({
+  totalBudget,
+  monthExpense,
+  unpaidBills,
+  liquidAssets,
+  daysRemaining,
+  overBudget,
+}: {
+  totalBudget: number
+  monthExpense: number
+  unpaidBills: number
+  liquidAssets: number
+  daysRemaining: number
+  overBudget: boolean
+}): string {
+  const bills = formatRupiahCompact(unpaidBills)
+
+  if (totalBudget <= 0) {
+    const basis = `Perkiraan dari kas likuid ${formatRupiahCompact(liquidAssets)} ÷ ${daysRemaining} hari, anggaran belum diatur`
+    return unpaidBills > 0 ? `${basis} · belum dikurangi tagihan ${bills}` : basis
+  }
+
+  const remaining = totalBudget - monthExpense
+  if (overBudget) {
+    if (remaining >= 0) {
+      return `Sisa anggaran ${formatRupiahCompact(remaining)} tidak cukup untuk tagihan ${bills} yang belum dibayar`
+    }
+    const basis = `Pengeluaran ${formatRupiahCompact(monthExpense)} melewati anggaran ${formatRupiahCompact(totalBudget)}`
+    return unpaidBills > 0 ? `${basis} · ditambah tagihan ${bills} yang belum dibayar` : basis
+  }
+
+  return unpaidBills > 0
+    ? `(Sisa anggaran ${formatRupiahCompact(remaining)} − tagihan ${bills}) ÷ ${daysRemaining} hari`
+    : `Sisa anggaran ${formatRupiahCompact(remaining)} ÷ ${daysRemaining} hari`
 }
 
 export function HeroCard({
@@ -23,11 +66,23 @@ export function HeroCard({
   monthExpense,
   monthIncome,
   unpaidBillsThisMonth = 0,
+  totalBudget,
+  overBudgetAmount,
+  liquidAssets,
+  daysRemaining,
   isPastMonth = false,
   periodLabel,
 }: Props) {
   const hasSpentToday = todayExpense > 0
-  const overBudget = safeToSpendDaily < 0
+  const overBudget = overBudgetAmount > 0
+  const calculationBasis = getCalculationBasis({
+    totalBudget,
+    monthExpense,
+    unpaidBills: unpaidBillsThisMonth,
+    liquidAssets,
+    daysRemaining,
+    overBudget,
+  })
   const netMonth = monthIncome - monthExpense
   const isSurplus = netMonth >= 0
 
@@ -67,24 +122,33 @@ export function HeroCard({
           <p className="text-white/50 text-xs mt-1">Total pemasukan − total pengeluaran</p>
         </div>
       ) : (
-        /* Safe to spend */
+        /* Safe to spend, or by how much the month is overbudget */
         <div className="mb-5">
-          <p className="text-white/50 text-sm mb-1">Aman dibelanjakan hari ini</p>
-          <motion.p
-            className={`text-4xl font-bold tracking-tight ${
-              overBudget ? 'text-[#FF85A1]' : 'text-[#CCFF00]'
+          <p
+            className={`text-sm mb-1 ${
+              overBudget ? 'text-[#FF85A1] font-semibold flex items-center gap-1.5' : 'text-white/50'
             }`}
-            key={safeToSpendDaily}
+          >
+            {overBudget ? (
+              <>
+                <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
+                Overbudget bulan ini
+              </>
+            ) : (
+              'Aman dibelanjakan hari ini'
+            )}
+          </p>
+          <motion.p
+            className={`text-4xl font-bold tracking-tight tabular-nums ${
+              overBudget ? 'text-[#FF85A1]' : 'text-hero-accent'
+            }`}
+            key={overBudget ? -overBudgetAmount : safeToSpendDaily}
             initial={{ scale: 0.95 }}
             animate={{ scale: 1 }}
           >
-            {overBudget ? 'Overbudget!' : formatRupiah(safeToSpendDaily)}
+            {overBudget ? `−${formatRupiah(overBudgetAmount)}` : formatRupiah(safeToSpendDaily)}
           </motion.p>
-          {unpaidBillsThisMonth > 0 && (
-            <p className="text-white/50 text-xs mt-1">
-              sudah dikurangi tagihan bulan ini ({formatRupiah(unpaidBillsThisMonth)})
-            </p>
-          )}
+          <p className="text-white/60 text-xs mt-1">{calculationBasis}</p>
         </div>
       )}
 

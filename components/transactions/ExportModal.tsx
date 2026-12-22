@@ -182,7 +182,7 @@ export function ExportModal({ open, onClose, transactions, activeTransactions, a
                     type="date"
                     value={startDate}
                     onChange={(e) => setStartDate(e.target.value)}
-                    className="w-full h-9 px-2 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg text-xs font-mono"
+                    className="w-full h-9 px-2 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg text-xs tabular-nums"
                   />
                 </div>
                 <div>
@@ -192,7 +192,7 @@ export function ExportModal({ open, onClose, transactions, activeTransactions, a
                     value={endDate}
                     min={startDate || undefined}
                     onChange={(e) => setEndDate(e.target.value)}
-                    className="w-full h-9 px-2 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg text-xs font-mono"
+                    className="w-full h-9 px-2 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg text-xs tabular-nums"
                   />
                 </div>
                 {invalidRange && (
@@ -256,7 +256,7 @@ export function ExportModal({ open, onClose, transactions, activeTransactions, a
             <div className="p-3 bg-slate-50 dark:bg-slate-900/60 rounded-2xl border border-slate-200/80 dark:border-slate-800 text-xs">
               <div className="flex justify-between items-center text-slate-600 dark:text-slate-300">
                 <span>Total data terpilih:</span>
-                <span className="font-bold text-slate-900 dark:text-slate-100 font-mono">
+                <span className="font-bold text-slate-900 dark:text-slate-100 tabular-nums">
                   {filteredList.length} transaksi
                 </span>
               </div>

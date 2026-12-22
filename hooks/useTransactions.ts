@@ -1,10 +1,10 @@
 'use client'
 
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Transaction } from '@/types'
 import { fetchTransactions, fetchRecentTransactions } from '@/lib/queries'
 import { subscribeToRefresh } from '@/lib/realtimeEvents'
-import { getStartOfMonth, getEndOfMonth } from '@/lib/formatters'
+import { getMonthYearKey, getStartOfMonth, getEndOfMonth } from '@/lib/formatters'
 
 interface UseTransactionsOptions {
   date?: Date
@@ -20,8 +20,15 @@ export function useTransactions(options: UseTransactionsOptions = {}) {
   const [transactions, setTransactions] = useState<Transaction[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
+  // Month the current `transactions` belong to. `loading` only covers the first
+  // fetch, so after a month change this tells consumers the rows are still old.
+  const [loadedMonth, setLoadedMonth] = useState<string | null>(null)
+  const latestRequest = useRef(0)
+  const monthKey = getMonthYearKey(date)
 
   const load = useCallback(async () => {
+    const request = ++latestRequest.current
+    const isStale = () => request !== latestRequest.current
     try {
       setError(null)
       let data: Transaction[]
@@ -34,11 +41,17 @@ export function useTransactions(options: UseTransactionsOptions = {}) {
           limit,
         })
       }
+      // A slower response for a previously selected month must not win.
+      if (isStale()) return
       setTransactions(data)
     } catch (e) {
+      if (isStale()) return
       setError(e instanceof Error ? e.message : 'Failed to load transactions')
     } finally {
-      setLoading(false)
+      if (!isStale()) {
+        setLoadedMonth(getMonthYearKey(date))
+        setLoading(false)
+      }
     }
   }, [date, category, flowType, limit, recent])
 
@@ -48,5 +61,8 @@ export function useTransactions(options: UseTransactionsOptions = {}) {
     return unsub
   }, [load])
 
-  return { transactions, loading, error, refetch: load }
+  /** True until the rows for the requested month have settled. */
+  const monthPending = loading || (!recent && loadedMonth !== monthKey)
+
+  return { transactions, loading, monthPending, error, refetch: load }
 }

@@ -58,7 +58,7 @@ export function InstallPromptBanner() {
   }
 
   return (
-    <div className="mx-4 mt-3 mb-2 p-3 sm:p-3.5 rounded-2xl bg-emerald-950/90 dark:bg-emerald-950/70 border border-emerald-500/40 text-emerald-100 flex items-center justify-between gap-3 shadow-md animate-in fade-in">
+    <div className="mx-4 mt-3 mb-2 p-3 sm:p-3.5 rounded-2xl bg-emerald-950/90 dark:bg-emerald-950/70 border border-emerald-500/40 text-emerald-100 flex items-center justify-between gap-3 shadow-md animate-overlay-in">
       <div className="text-xs flex-1">
         {isInsecureOrigin ? (
           <p className="leading-relaxed">

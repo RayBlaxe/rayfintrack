@@ -148,7 +148,7 @@ export function NeedsWantsSavingsModal({
                 value={estimatedIncome}
                 onChange={e => setEstimatedIncome(e.target.value)}
                 placeholder="5000000"
-                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 font-mono text-lg font-bold focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500"
+                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 tabular-nums text-lg font-bold focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500"
               />
             </div>
 
@@ -160,19 +160,19 @@ export function NeedsWantsSavingsModal({
               <div className="grid grid-cols-3 gap-2 text-center">
                 <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800">
                   <p className="text-[10px] text-slate-500 font-medium">Needs (50%)</p>
-                  <p className="text-xs font-bold font-mono text-emerald-600 dark:text-emerald-400 mt-0.5">
+                  <p className="text-xs font-bold tabular-nums text-emerald-600 dark:text-emerald-400 mt-0.5">
                     {formatRupiah(needs50)}
                   </p>
                 </div>
                 <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800">
                   <p className="text-[10px] text-slate-500 font-medium">Wants (30%)</p>
-                  <p className="text-xs font-bold font-mono text-amber-600 dark:text-amber-400 mt-0.5">
+                  <p className="text-xs font-bold tabular-nums text-amber-600 dark:text-amber-400 mt-0.5">
                     {formatRupiah(wants30)}
                   </p>
                 </div>
                 <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800">
                   <p className="text-[10px] text-slate-500 font-medium">Savings (20%)</p>
-                  <p className="text-xs font-bold font-mono text-indigo-600 dark:text-indigo-400 mt-0.5">
+                  <p className="text-xs font-bold tabular-nums text-indigo-600 dark:text-indigo-400 mt-0.5">
                     {formatRupiah(savings20)}
                   </p>
                 </div>

@@ -25,7 +25,7 @@ function CustomTooltip({ active, payload }: { active?: boolean; payload?: any[] 
   return (
     <div className="bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-xl shadow-xl p-3 text-sm transition-colors">
       <p className="font-bold text-slate-900 dark:text-slate-100">{emoji} {name}</p>
-      <p className="text-emerald-700 dark:text-emerald-400 font-bold font-mono text-sm">{formatRupiahCompact(value)}</p>
+      <p className="text-emerald-700 dark:text-emerald-400 font-bold tabular-nums text-sm">{formatRupiahCompact(value)}</p>
     </div>
   )
 }
@@ -41,7 +41,7 @@ function CustomLegend({ payload }: { payload?: any[] }) {
             style={{ backgroundColor: entry.color }}
           />
           <span className="truncate text-slate-700 dark:text-slate-300 font-medium">{CATEGORY_EMOJI[entry.value] ?? ''} {entry.value}</span>
-          <span className="ml-auto font-bold font-mono text-slate-900 dark:text-slate-100">
+          <span className="ml-auto font-bold tabular-nums text-slate-900 dark:text-slate-100">
             {formatRupiahCompact(entry.payload.value)}
           </span>
         </li>

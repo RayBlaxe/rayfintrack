@@ -160,7 +160,7 @@ export function EditAssetModal({ asset, open, onClose, onSaved }: Props) {
                 value={value}
                 onChange={e => setValue(e.target.value)}
                 placeholder="779200"
-                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 font-mono text-base font-bold focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500"
+                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 tabular-nums text-base font-bold focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500"
               />
               <p className="text-[11px] text-slate-400">
                 Ubah nominal ini jika ingin menyesuaikan perubahan harga saham atau memperbaiki salah input.

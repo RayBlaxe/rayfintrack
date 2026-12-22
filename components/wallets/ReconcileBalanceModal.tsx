@@ -102,7 +102,7 @@ export function ReconcileBalanceModal({ account, open, onClose, onSaved }: Props
 
             <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 space-y-1">
               <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">Saldo Tercatat Saat Ini</span>
-              <p className="text-base font-bold font-mono text-slate-900 dark:text-slate-100">
+              <p className="text-base font-bold tabular-nums text-slate-900 dark:text-slate-100">
                 {formatRupiah(account.current_balance)}
               </p>
             </div>
@@ -117,7 +117,7 @@ export function ReconcileBalanceModal({ account, open, onClose, onSaved }: Props
                 value={newBalance}
                 onChange={e => setNewBalance(e.target.value)}
                 placeholder="6494"
-                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 font-mono text-lg font-bold focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500"
+                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 tabular-nums text-lg font-bold focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500"
               />
               <p className="text-[11px] text-slate-500 dark:text-slate-400">
                 Gunakan ini jika terdapat selisih fisik kas/bank dengan catatan tanpa membuat transaksi baru.

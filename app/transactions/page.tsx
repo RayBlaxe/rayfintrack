@@ -147,7 +147,7 @@ export default function TransactionsPage() {
               {isInitialLoading ? (
                 <Skeleton className="h-7 w-32" />
               ) : (
-                <p className="text-xl font-bold font-mono text-rose-600 dark:text-rose-400">{formatRupiah(totalExpense)}</p>
+                <p className="text-xl font-bold tabular-nums text-rose-600 dark:text-rose-400">{formatRupiah(totalExpense)}</p>
               )}
             </CardContent>
           </Card>
@@ -157,7 +157,7 @@ export default function TransactionsPage() {
               {isInitialLoading ? (
                 <Skeleton className="h-7 w-32" />
               ) : (
-                <p className="text-xl font-bold font-mono text-emerald-600 dark:text-emerald-400">{formatRupiah(totalIncome)}</p>
+                <p className="text-xl font-bold tabular-nums text-emerald-600 dark:text-emerald-400">{formatRupiah(totalIncome)}</p>
               )}
             </CardContent>
           </Card>

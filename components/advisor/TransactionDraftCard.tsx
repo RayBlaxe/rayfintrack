@@ -253,12 +253,12 @@ export function TransactionDraftCard({ draft, onSaved, saved: initialSaved, labe
                   setError('')
                   setCurrentDraft((prev) => ({ ...prev, amount: Number(e.target.value) || 0 }))
                 }}
-                className="w-28 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg px-2 py-1 text-slate-900 dark:text-slate-100 font-mono text-xs font-bold text-right focus:outline-none focus:border-emerald-600"
+                className="w-28 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg px-2 py-1 text-slate-900 dark:text-slate-100 tabular-nums text-xs font-bold text-right focus:outline-none focus:border-emerald-600"
               />
             </div>
           ) : (
             <span
-              className={`text-sm font-bold font-mono ${
+              className={`text-sm font-bold tabular-nums ${
                 currentDraft.flow_type === 'INCOME'
                   ? 'text-emerald-700 dark:text-emerald-400'
                   : 'text-slate-900 dark:text-slate-100'
@@ -375,7 +375,7 @@ export function TransactionDraftCard({ draft, onSaved, saved: initialSaved, labe
         <div className="flex items-center justify-between gap-2">
           <span className="text-slate-600 dark:text-slate-400 font-medium">Tanggal</span>
           {saved ? (
-            <span className="text-slate-900 dark:text-slate-100 font-mono font-bold">
+            <span className="text-slate-900 dark:text-slate-100 tabular-nums font-bold">
               {currentDraft.transaction_date}
             </span>
           ) : (
@@ -387,7 +387,7 @@ export function TransactionDraftCard({ draft, onSaved, saved: initialSaved, labe
                 setError('')
                 setCurrentDraft((prev) => ({ ...prev, transaction_date: e.target.value }))
               }}
-              className="bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg px-2 py-0.5 text-slate-900 dark:text-slate-100 font-mono text-xs focus:outline-none focus:border-emerald-600"
+              className="bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg px-2 py-0.5 text-slate-900 dark:text-slate-100 tabular-nums text-xs focus:outline-none focus:border-emerald-600"
             />
           )}
         </div>

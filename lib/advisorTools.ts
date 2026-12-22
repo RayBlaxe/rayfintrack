@@ -1,6 +1,7 @@
 import { Type, type FunctionDeclaration } from '@google/genai'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { isDebtAccountName } from '@/lib/bankThemes'
+import { countsTowardNetWorth } from '@/lib/financialEngine'
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/
 const MONTH_RE = /^\d{4}-(0[1-9]|1[0-2])$/
@@ -440,7 +441,9 @@ async function runGetGoalsAndAssets(
       .order('created_at', { ascending: false }),
     sb
       .from('assets')
-      .select('asset_name, asset_type, value, account_id, notes')
+      // '*' rather than a column list: `status` is not in the committed
+      // migrations, and naming a missing column would fail the whole tool.
+      .select('*')
       .eq('user_id', userId)
       .is('account_id', null)
       .order('asset_type', { ascending: true }),
@@ -470,8 +473,8 @@ async function runGetGoalsAndAssets(
     }
   })
 
-  // Only include unlinked assets (account_id IS NULL) to avoid double counting with account balances
-  const unlinkedAssets = (assetsRes.data ?? []).filter((a) => a.account_id === null)
+  // Same rule as the app's net worth: unlinked assets that are still owned.
+  const unlinkedAssets = (assetsRes.data ?? []).filter(countsTowardNetWorth)
   const assetsByType: Record<
     string,
     { total_value: number; count: number; items: { asset_name: string; value: number; notes: string | null }[] }
@@ -516,7 +519,7 @@ async function runGetGoalsAndAssets(
   return {
     currency: 'IDR',
     goals,
-    unlinked_assets_note: 'Hanya aset dengan account_id IS NULL yang dihitung di assets_by_type agar tidak terhitung ganda dengan saldo rekening.',
+    unlinked_assets_note: 'Hanya aset AKTIF dengan account_id IS NULL yang dihitung di assets_by_type agar tidak terhitung ganda dengan saldo rekening; aset TERJUAL/DILIKUIDASI tidak dihitung.',
     assets_by_type: assetsByType,
     accounts,
     totals: {

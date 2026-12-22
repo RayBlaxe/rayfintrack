@@ -111,7 +111,7 @@ function AccountCard({
             </div>
             <p
               className={cn(
-                'mt-0.5 truncate font-mono text-[11px]',
+                'mt-0.5 truncate tabular-nums text-[11px]',
                 isCC ? 'text-slate-400' : 'text-slate-500 dark:text-slate-400'
               )}
             >
@@ -232,12 +232,12 @@ export function AccountGroup({
       <div className="px-5 py-3.5 border-b border-slate-100 dark:border-slate-800/80 bg-slate-50/70 dark:bg-slate-900/40 flex items-center justify-between gap-3">
         <h3 className="text-slate-900 dark:text-slate-50 font-bold text-sm tracking-tight">{title}</h3>
         <div className="flex items-center gap-2 shrink-0">
-          <span className="text-[11px] font-semibold font-mono tabular-nums text-slate-500 dark:text-slate-400">
+          <span className="text-[11px] font-semibold tabular-nums text-slate-500 dark:text-slate-400">
             {filtered.length} Akun
           </span>
           <span
             className={cn(
-              'text-[11px] font-bold font-mono tabular-nums',
+              'text-[11px] font-bold tabular-nums',
               totalBalance < 0
                 ? 'text-rose-600 dark:text-rose-400'
                 : 'text-slate-700 dark:text-slate-200'

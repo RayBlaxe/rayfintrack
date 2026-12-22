@@ -399,17 +399,20 @@ Uses **Supabase Admin SDK** with the service role key to create pre-verified use
 ```
 liquidAssets = sum of balances of all NON credit card accounts
 ccDebt       = sum of |negative balances| of credit card accounts  
-netWorth     = liquidAssets − ccDebt
+assetValue   = sum of assets that are unlinked (no account_id) and AKTIF
+netWorth     = liquidAssets + assetValue − ccDebt
 ```
+Shared helper: `computeNetWorth` in `lib/financialEngine.ts`.
 
 ### Safe-to-Spend Daily
 The core "how much can I spend today?" metric:
 ```
-budgetRemaining  = totalBudgetThisMonth − totalExpenseThisMonth (floored at 0)
+budgetBalance    = totalBudgetThisMonth − totalExpenseThisMonth − unpaidBillsThisMonth
 daysRemaining    = calendar days left in the current month (min 1)
-safeToSpendDaily = budgetRemaining / daysRemaining
+safeToSpendDaily = budgetBalance / daysRemaining   (negative = overbudget)
+overBudgetAmount = max(−budgetBalance, 0)
 ```
-If no budgets are set, this returns `null` and the UI shows "—".
+If no budgets are set, it falls back to `liquidAssets / daysRemaining` (bills not subtracted) and the hero says so.
 
 ### 50/30/20 Split (Needs / Wants / Savings)
 Transactions are classified by category:

@@ -3,6 +3,7 @@ import { Inter } from 'next/font/google'
 import { ThemeProvider } from 'next-themes'
 import './globals.css'
 import { AppShell } from '@/components/layout/AppShell'
+import { MotionProvider } from '@/components/shared/MotionProvider'
 import { ServiceWorkerRegister } from '@/components/shared/ServiceWorkerRegister'
 import { InstallPromptBanner } from '@/components/pwa/InstallPromptBanner'
 import { Toaster } from '@/components/ui/toast'
@@ -28,20 +29,18 @@ export const viewport: Viewport = {
   ],
   width: 'device-width',
   initialScale: 1,
-  maximumScale: 1,
-  userScalable: false,
   viewportFit: 'cover',
   interactiveWidget: 'resizes-content',
 }
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="id" suppressHydrationWarning>
+    <html lang="id" className={inter.variable} suppressHydrationWarning>
       <head>
         <meta name="color-scheme" content="light dark" />
         <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
       </head>
-      <body className={inter.variable}>
+      <body>
         <ThemeProvider
           attribute="class"
           defaultTheme="dark"
@@ -49,10 +48,12 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           themes={['dark', 'light']}
           disableTransitionOnChange={false}
         >
-          <ServiceWorkerRegister />
-          <InstallPromptBanner />
-          <AppShell>{children}</AppShell>
-          <Toaster />
+          <MotionProvider>
+            <ServiceWorkerRegister />
+            <InstallPromptBanner />
+            <AppShell>{children}</AppShell>
+            <Toaster />
+          </MotionProvider>
         </ThemeProvider>
       </body>
     </html>

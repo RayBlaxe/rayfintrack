@@ -66,7 +66,10 @@ export interface DashboardMetrics {
   totalBudgetThisMonth: number
   budgetRemaining: number
   daysRemainingInMonth: number
+  /** Negative when a budget exists and spending + unpaid bills exceed it. */
   safeToSpendDaily: number | null
+  /** How far spending + unpaid bills exceed the monthly budget (0 when within it). */
+  overBudgetAmount: number
   unpaidBillsThisMonth: number
 }
 

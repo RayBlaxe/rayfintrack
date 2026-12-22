@@ -59,7 +59,7 @@ export function PersonalLiabilitiesCard({ accounts, onRefreshAccounts }: Props) 
                 Utang & Pinjaman Personal
               </h3>
               <p className="text-[10px] text-slate-500 dark:text-slate-400">
-                Total Terutang: <span className="font-mono font-bold text-amber-600 dark:text-amber-400">{formatRupiah(totalActiveDebt)}</span>
+                Total Terutang: <span className="tabular-nums font-bold text-amber-600 dark:text-amber-400">{formatRupiah(totalActiveDebt)}</span>
               </p>
             </div>
           </div>
@@ -101,7 +101,7 @@ export function PersonalLiabilitiesCard({ accounts, onRefreshAccounts }: Props) 
                       </p>
                     </div>
                     <div className="text-right flex-shrink-0">
-                      <p className="text-base font-black font-mono text-amber-700 dark:text-amber-400">
+                      <p className="text-base font-black tabular-nums text-amber-700 dark:text-amber-400">
                         {formatRupiah(item.remaining_amount)}
                       </p>
                       {item.principal_amount !== item.remaining_amount && (
