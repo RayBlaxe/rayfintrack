@@ -18,13 +18,17 @@ interface Props {
 
 export function AddLiabilityModal({ accounts, open, onClose, onCreated }: Props) {
   const [creditorName, setCreditorName] = useState('')
-  const [title, setTitle] = useState('')
   const [amount, setAmount] = useState('')
   const [dueDateLabel, setDueDateLabel] = useState('Saat Gajian')
   const [sourceAccount, setSourceAccount] = useState('BCA')
   const [notes, setNotes] = useState('')
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
+
+  // Always a wallet the user has, so the saved value matches the one shown.
+  const selectedAccount: string = accounts.some(a => a.account_name === sourceAccount)
+    ? sourceAccount
+    : accounts[0]?.account_name ?? ''
 
   async function handleCreate(e: React.FormEvent) {
     e.preventDefault()
@@ -39,12 +43,15 @@ export function AddLiabilityModal({ accounts, open, onClose, onCreated }: Props)
     try {
       await addPersonalLiability(
         creditorName,
-        title || `Pinjaman dari ${creditorName}`,
+        `Pinjaman dari ${creditorName}`,
         numAmount,
         dueDateLabel,
-        sourceAccount,
+        selectedAccount,
         notes
       )
+      setCreditorName('')
+      setAmount('')
+      setNotes('')
       onCreated()
       onClose()
     } catch (err: any) {
@@ -99,10 +106,11 @@ export function AddLiabilityModal({ accounts, open, onClose, onCreated }: Props)
 
           <FormField label="Rekening masuk">
             <select
-              value={sourceAccount}
+              value={selectedAccount}
               onChange={e => setSourceAccount(e.target.value)}
               className={FIELD_CLASS}
             >
+              {accounts.length === 0 && <option value="">Belum ada rekening</option>}
               {accounts.map(acc => (
                 <option key={acc.id} value={acc.account_name}>
                   {ACCOUNT_LABELS[acc.account_name] ?? acc.account_name}

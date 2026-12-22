@@ -5,7 +5,9 @@ import { Loader2, Plus } from 'lucide-react'
 import { BankLogo } from '@/components/shared/BankLogo'
 import { FIELD_CLASS, FormDialog, FormError, FormField, LABEL_CLASS } from '@/components/shared/FormDialog'
 import { Button } from '@/components/ui/button'
-import { getBankTheme, getAccountTypeLabel } from '@/lib/bankThemes'
+import { walletName, walletType } from '@/components/wallets/walletDisplay'
+import { getAccountTypeLabel, isDebtAccountName } from '@/lib/bankThemes'
+import { friendlyTransactionError } from '@/lib/errorMessages'
 import { insertAccount } from '@/lib/queries'
 import { triggerRefresh } from '@/lib/realtimeEvents'
 import { formatRupiah } from '@/lib/formatters'
@@ -38,6 +40,8 @@ const PRESET_OPTIONS = [
   { key: 'KARTU_KREDIT', label: 'Kartu Kredit', category: 'CREDIT_CARD' },
 ]
 
+const DEFAULT_CARD_NAME = 'KARTU KREDIT'
+
 function presetClass(active: boolean) {
   return cn(
     'flex min-w-0 flex-col items-center justify-center gap-1.5 rounded-lg border p-2 text-center text-xs text-foreground transition-colors',
@@ -58,14 +62,21 @@ export function AddAccountModal({
   const [error, setError] = useState('')
 
   const isCustom = selectedPreset === 'CUSTOM'
-  const effectiveName = isCustom ? customName.trim().toUpperCase() : selectedPreset
-  const theme = getBankTheme(effectiveName || 'BCA')
+  const isCard = selectedPreset === 'KARTU_KREDIT'
+  const typedName = customName.trim().toUpperCase()
+  // The untouched card name maps to the preset key other screens know.
+  const effectiveName =
+    isCustom || (isCard && typedName !== DEFAULT_CARD_NAME) ? typedName : selectedPreset
+  const isDebt = isCard || isDebtAccountName(effectiveName)
+  // Debt is asked for as a positive amount and stored as a negative balance.
+  const enteredBalance = Number(balance) || 0
+  const openingBalance = isDebt ? -Math.abs(enteredBalance) : enteredBalance
 
   const handleSelectPreset = (key: string) => {
     setSelectedPreset(key)
     setError('')
     if (key === 'KARTU_KREDIT') {
-      setCustomName('KARTU KREDIT')
+      setCustomName(DEFAULT_CARD_NAME)
     }
   }
 
@@ -81,20 +92,27 @@ export function AddAccountModal({
       return
     }
 
-    const numBalance = Number(balance) || 0
+    // Wallet type comes from the name, so a card must be recognizable by it.
+    if (isCard && !isDebtAccountName(effectiveName)) {
+      setError('Nama kartu harus memuat kata "Kredit" atau "Card" supaya dihitung sebagai utang')
+      return
+    }
 
     setLoading(true)
     setError('')
     try {
       await insertAccount({
         account_name: effectiveName,
-        current_balance: numBalance,
+        current_balance: openingBalance,
       })
       triggerRefresh()
+      setSelectedPreset('BCA')
+      setCustomName('')
+      setBalance('')
       onCreated()
       onClose()
-    } catch (err: any) {
-      setError(err?.message || 'Gagal menambahkan dompet')
+    } catch (err) {
+      setError(friendlyTransactionError(err, 'Gagal menambahkan dompet'))
     } finally {
       setLoading(false)
     }
@@ -137,8 +155,8 @@ export function AddAccountModal({
         </fieldset>
 
         {/* Custom Name input if 'CUSTOM' or 'KARTU_KREDIT' */}
-        {(isCustom || selectedPreset === 'KARTU_KREDIT') && (
-          <FormField label="Nama dompet / bank">
+        {(isCustom || isCard) && (
+          <FormField label={isCard ? 'Nama kartu' : 'Nama dompet / bank'}>
             <input
               type="text"
               value={customName}
@@ -146,7 +164,7 @@ export function AddAccountModal({
                 setCustomName(e.target.value)
                 if (error) setError('')
               }}
-              placeholder="Contoh: BANK BTN, PERMATA, LINKAJA"
+              placeholder={isCard ? 'Contoh: KARTU KREDIT BCA' : 'Contoh: BANK BTN, PERMATA, LINKAJA'}
               className={cn(FIELD_CLASS, 'uppercase')}
               required
             />
@@ -154,9 +172,7 @@ export function AddAccountModal({
         )}
 
         <FormField
-          label={
-            selectedPreset === 'KARTU_KREDIT' ? 'Saldo terutang saat ini (Rp, 0 jika lunas)' : 'Saldo awal (Rp)'
-          }
+          label={isDebt ? 'Saldo terutang saat ini (Rp, 0 jika lunas)' : 'Saldo awal (Rp)'}
         >
           <input
             type="number"
@@ -175,11 +191,18 @@ export function AddAccountModal({
         <div className="flex items-center gap-3 border-t border-border pt-4">
           <BankLogo name={effectiveName || 'BCA'} size="md" />
           <div className="min-w-0 flex-1">
-            <p className="truncate text-sm font-semibold text-foreground">{theme.label || effectiveName}</p>
-            <p className="text-xs text-muted-foreground">{getAccountTypeLabel(theme.type)}</p>
+            <p className="truncate text-sm font-semibold text-foreground">
+              {effectiveName ? walletName(effectiveName) : 'Dompet baru'}
+            </p>
+            <p className="text-xs text-muted-foreground">{getAccountTypeLabel(walletType(effectiveName))}</p>
           </div>
-          <p className="shrink-0 text-sm font-semibold tabular-nums text-foreground">
-            {formatRupiah(Number(balance) || 0)}
+          <p
+            className={cn(
+              'shrink-0 text-sm font-semibold tabular-nums',
+              openingBalance < 0 ? 'text-expense' : 'text-foreground'
+            )}
+          >
+            {formatRupiah(openingBalance)}
           </p>
         </div>
 

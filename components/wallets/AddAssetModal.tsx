@@ -1,24 +1,21 @@
 'use client'
 
-import { useState } from 'react'
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { Input } from '@/components/ui/input'
+import React, { useState } from 'react'
+import { Loader2 } from 'lucide-react'
 import { AssetType } from '@/types'
+import { FIELD_CLASS, FormDialog, FormError, FormField } from '@/components/shared/FormDialog'
+import { Button } from '@/components/ui/button'
+import { ASSET_TYPE_OPTION_LABELS, ASSET_TYPE_ORDER } from '@/lib/constants'
+import { friendlyTransactionError } from '@/lib/errorMessages'
 import { insertAsset } from '@/lib/queries'
 import { triggerRefresh } from '@/lib/realtimeEvents'
+import { cn } from '@/lib/utils'
 
 interface Props {
   open: boolean
   onClose: () => void
   onCreated: () => void
 }
-
-const ASSET_TYPES: { type: AssetType; label: string; icon: string }[] = [
-  { type: 'SAHAM', label: 'Saham (Portofolio Saham)', icon: '📊' },
-  { type: 'INVESTASI', label: 'Investasi (Reksadana / Kripto / Emas)', icon: '📈' },
-  { type: 'LIKUID', label: 'Kas & Rekening Likuid', icon: '💵' },
-  { type: 'TETAP', label: 'Aset Tetap (Elektronik / Kendaraan / Properti)', icon: '💻' },
-]
 
 export function AddAssetModal({ open, onClose, onCreated }: Props) {
   const [assetName, setAssetName] = useState('')
@@ -30,7 +27,7 @@ export function AddAssetModal({ open, onClose, onCreated }: Props) {
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
-    const numericValue = parseFloat(value.replace(/[^0-9.]/g, ''))
+    const numericValue = parseFloat(value)
     if (!assetName.trim() || isNaN(numericValue) || numericValue < 0) {
       setError('Masukkan nama aset dan nilai yang valid.')
       return
@@ -52,84 +49,81 @@ export function AddAssetModal({ open, onClose, onCreated }: Props) {
       onCreated()
       onClose()
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Gagal menyimpan aset')
+      setError(friendlyTransactionError(err, 'Gagal menyimpan aset'))
     } finally {
       setSaving(false)
     }
   }
 
   return (
-    <Dialog open={open} onOpenChange={(v) => !v && onClose()}>
-      <DialogContent className="max-w-sm">
-        <DialogHeader>
-          <DialogTitle className="text-slate-900 dark:text-slate-50 font-bold">Tambah Aset Baru</DialogTitle>
-        </DialogHeader>
-
-        <form onSubmit={handleSubmit} className="space-y-4">
-          <div>
-            <p className="text-slate-700 dark:text-slate-300 font-semibold text-xs mb-2">Tipe Aset</p>
-            <div className="grid grid-cols-1 gap-2">
-              {ASSET_TYPES.map((t) => {
-                const selected = assetType === t.type
-                return (
-                  <button
-                    key={t.type}
-                    type="button"
-                    onClick={() => setAssetType(t.type)}
-                    className={`flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl text-left text-xs transition-all ${
-                      selected
-                        ? 'bg-emerald-500/10 dark:bg-emerald-950/40 border-2 border-emerald-600 dark:border-emerald-400 text-emerald-800 dark:text-emerald-200 font-bold'
-                        : 'bg-slate-50 dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
-                    }`}
-                  >
-                    <span className="text-base">{t.icon}</span>
-                    <span>{t.label}</span>
-                  </button>
-                )
-              })}
-            </div>
-          </div>
-
-          <div>
-            <p className="text-slate-700 dark:text-slate-300 font-semibold text-xs mb-1.5">Nama Aset</p>
-            <Input
-              value={assetName}
-              onChange={(e) => setAssetName(e.target.value)}
-              placeholder="Contoh: RDN Stockbit, Emas Antam, MacBook Pro"
-            />
-          </div>
-
-          <div>
-            <p className="text-slate-700 dark:text-slate-300 font-semibold text-xs mb-1.5">Nilai / Estimasi Harga (Rp)</p>
-            <Input
-              type="number"
-              min="0"
-              value={value}
-              onChange={(e) => setValue(e.target.value)}
-              placeholder="Contoh: 15000000"
-            />
-          </div>
-
-          <div>
-            <p className="text-slate-700 dark:text-slate-300 font-semibold text-xs mb-1.5">Catatan (opsional)</p>
-            <Input
-              value={notes}
-              onChange={(e) => setNotes(e.target.value)}
-              placeholder="Contoh: Investasi jangka panjang / aset produktif"
-            />
-          </div>
-
-          {error && <p className="text-red-600 dark:text-red-400 text-xs font-semibold">{error}</p>}
-
-          <button
-            type="submit"
-            disabled={saving}
-            className="w-full py-3 rounded-2xl bg-emerald-600 hover:bg-emerald-700 dark:bg-emerald-500 dark:hover:bg-emerald-400 text-white dark:text-slate-950 font-bold text-sm shadow-md transition-all active:scale-[0.99] disabled:opacity-50"
+    <FormDialog
+      open={open}
+      onClose={onClose}
+      busy={saving}
+      title="Tambah aset"
+      description="Saham, investasi, deposito, atau barang berharga"
+    >
+      <form onSubmit={handleSubmit} className="space-y-4">
+        <FormField label="Tipe aset">
+          <select
+            value={assetType}
+            onChange={(e) => setAssetType(e.target.value as AssetType)}
+            className={FIELD_CLASS}
           >
-            {saving ? 'Menyimpan...' : 'Simpan Aset 🏦'}
-          </button>
-        </form>
-      </DialogContent>
-    </Dialog>
+            {ASSET_TYPE_ORDER.map((type) => (
+              <option key={type} value={type}>
+                {ASSET_TYPE_OPTION_LABELS[type]}
+              </option>
+            ))}
+          </select>
+        </FormField>
+
+        <FormField label="Nama aset">
+          <input
+            type="text"
+            required
+            value={assetName}
+            onChange={(e) => setAssetName(e.target.value)}
+            placeholder="Contoh: Saham BBCA, Emas Antam, MacBook Pro"
+            className={FIELD_CLASS}
+          />
+        </FormField>
+
+        <FormField label="Nilai / estimasi harga (Rp)">
+          <input
+            type="number"
+            required
+            min="0"
+            step="any"
+            value={value}
+            onChange={(e) => setValue(e.target.value)}
+            placeholder="15000000"
+            className={cn(FIELD_CLASS, 'font-semibold tabular-nums')}
+          />
+        </FormField>
+
+        <FormField label="Catatan (opsional)">
+          <input
+            type="text"
+            value={notes}
+            onChange={(e) => setNotes(e.target.value)}
+            placeholder="Contoh: investasi jangka panjang"
+            className={FIELD_CLASS}
+          />
+        </FormField>
+
+        <FormError message={error} />
+
+        <div className="flex items-center justify-end gap-2">
+          <Button type="button" variant="ghost" onClick={onClose} disabled={saving} className="h-11">
+            Batal
+          </Button>
+          <Button type="submit" disabled={saving} className="h-11 shadow-none">
+            {saving && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
+            {saving ? 'Menyimpan...' : 'Simpan aset'}
+          </Button>
+        </div>
+      </form>
+    </FormDialog>
   )
 }

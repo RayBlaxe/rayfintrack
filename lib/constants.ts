@@ -1,5 +1,5 @@
 // lib/constants.ts
-import { AccountName, BillCycle, BillType } from '@/types'
+import { AccountName, AssetType, BillCycle, BillType } from '@/types'
 
 export const ACCOUNT_LABELS: Record<string, string> = {
   BCA: 'BCA',
@@ -13,6 +13,7 @@ export const ACCOUNT_LABELS: Record<string, string> = {
   CASH: 'Tunai',
   MEGA_SYARIAH: 'Kartu Kredit (Mega)',
   HONEST_CARD: 'Kartu Kredit (Honest)',
+  KARTU_KREDIT: 'Kartu Kredit',
   STOCKBIT: 'RDN Investasi',
   VOUCHER_MAP: 'Voucher MAP',
   'E-WALLET': 'E-Wallet',
@@ -183,22 +184,23 @@ export const GOAL_CATEGORY_LABELS: Record<string, string> = {
 }
 
 // ── Asset types ───────────────────────────────────────────────────────────────
-export const ASSET_TYPE_LABELS: Record<string, string> = {
-  LIKUID: '💵 Likuid (Kas / Rekening)',
-  SAHAM: '📊 Saham (Portofolio Saham)',
-  INVESTASI: '📈 Investasi (Reksadana / Kripto / Emas)',
-  TETAP: '🏠 Aset Tetap (Kendaraan / Properti / Elektronik)',
+export const ASSET_TYPE_LABELS: Record<AssetType, string> = {
+  SAHAM: 'Saham',
+  INVESTASI: 'Investasi',
+  LIKUID: 'Kas & deposito',
+  TETAP: 'Aset tetap',
 }
 
-export const ASSET_TYPE_COLORS: Record<string, string> = {
-  LIKUID: '#4ECDC4',
-  SAHAM: '#8B5CF6',
-  INVESTASI: '#CCFF00',
-  TETAP: '#FF8C00',
+/** Select options in the asset forms: the label plus examples. */
+export const ASSET_TYPE_OPTION_LABELS: Record<AssetType, string> = {
+  SAHAM: 'Saham (portofolio saham)',
+  INVESTASI: 'Investasi (reksadana, kripto, emas)',
+  LIKUID: 'Kas & deposito',
+  TETAP: 'Aset tetap (elektronik, kendaraan, properti)',
 }
 
-/** Display order for asset sections on the Wallets page. */
-export const ASSET_TYPE_ORDER: string[] = ['SAHAM', 'INVESTASI', 'LIKUID', 'TETAP']
+/** Display order for assets on the Wallets page and in the asset forms. */
+export const ASSET_TYPE_ORDER: AssetType[] = ['SAHAM', 'INVESTASI', 'LIKUID', 'TETAP']
 
 // ── Dashboard menu grid items ─────────────────────────────────────────────────
 export const MENU_ITEMS: { icon: string; label: string; href: string }[] = [

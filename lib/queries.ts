@@ -422,34 +422,16 @@ export async function insertAccount(account: {
   return data as Account
 }
 
-/**
- * Update a wallet. A balance change must state the balance it was based on
- * (`balance.from`); if a transaction moved the balance in the meantime the
- * write is refused instead of silently erasing that change.
- */
-export async function updateAccount(
-  id: string,
-  updates: { account_name?: string; balance?: { from: number; to: number } }
-): Promise<Account> {
+/** Rename a wallet. Balances only move through transactions, see reconcileAccountBalance. */
+export async function renameAccount(id: string, accountName: string): Promise<Account> {
   const sb = getSupabaseClient()
-  const payload: any = {
-    updated_at: new Date().toISOString(),
-  }
-  if (updates.account_name) payload.account_name = updates.account_name.trim().toUpperCase()
-  if (updates.balance) payload.current_balance = updates.balance.to
-
-  let query = sb.from('accounts').update(payload).eq('id', id)
-  if (updates.balance) query = query.eq('current_balance', updates.balance.from)
-
-  const { data, error } = await query.select()
+  const { data, error } = await sb
+    .from('accounts')
+    .update({ account_name: accountName.trim().toUpperCase(), updated_at: new Date().toISOString() })
+    .eq('id', id)
+    .select()
   if (error) throw error
-  if (!data || data.length === 0) {
-    throw new Error(
-      updates.balance
-        ? 'Saldo rekening ini sudah berubah sejak form dibuka, jadi perubahan belum disimpan. Tutup lalu buka lagi untuk melihat saldo terbaru.'
-        : 'Rekening tidak ditemukan'
-    )
-  }
+  if (!data || data.length === 0) throw new Error('Rekening tidak ditemukan')
   return data[0] as Account
 }
 
@@ -459,25 +441,48 @@ export async function deleteAccount(id: string): Promise<void> {
   if (error) throw error
 }
 
+/** Categories a balance correction is booked under. */
+export const RECONCILE_CATEGORY = { INCOME: 'Pemasukan', EXPENSE: 'Lainnya' } as const
+
+/**
+ * Bring a wallet to its real balance by recording the difference as a
+ * transaction; trg_sync_account_balance then moves the balance. Refused when the
+ * balance is no longer the one the user saw, since the difference would be wrong.
+ */
 export async function reconcileAccountBalance(
-  accountName: string,
-  newBalance: number,
-  accountId?: string
+  account: Pick<Account, 'id' | 'current_balance'>,
+  newBalance: number
 ): Promise<void> {
   const sb = getSupabaseClient()
-  if (accountId) {
-    const { error } = await sb
-      .from('accounts')
-      .update({ current_balance: newBalance, updated_at: new Date().toISOString() })
-      .eq('id', accountId)
-    if (error) throw error
-  } else {
-    const { error } = await sb
-      .from('accounts')
-      .update({ current_balance: newBalance, updated_at: new Date().toISOString() })
-      .eq('account_name', accountName)
-    if (error) throw error
+  const { data, error } = await sb
+    .from('accounts')
+    .select('account_name, current_balance')
+    .eq('id', account.id)
+    .maybeSingle()
+  if (error) throw error
+  if (!data) throw new Error('Rekening tidak ditemukan')
+
+  const recorded = Number(data.current_balance) || 0
+  if (recorded !== (Number(account.current_balance) || 0)) {
+    throw new Error(
+      'Saldo rekening ini sudah berubah sejak form dibuka, jadi belum ada yang dicatat. Tutup lalu buka lagi untuk melihat saldo terbaru.'
+    )
   }
+
+  const difference = Math.round((newBalance - recorded) * 100) / 100
+  if (difference === 0) return
+
+  const flowType = difference > 0 ? 'INCOME' : 'EXPENSE'
+  await insertClientTransaction({
+    description: 'Penyesuaian saldo',
+    amount: Math.abs(difference),
+    category: RECONCILE_CATEGORY[flowType],
+    source_account: data.account_name,
+    flow_type: flowType,
+    transaction_date: new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Jakarta' }),
+    merchant_name: null,
+    raw_prompt: '[Kalibrasi Saldo]',
+  })
 }
 
 export async function insertGoal(goal: {

@@ -174,16 +174,28 @@ export function ProfileStatsSkeleton() {
   )
 }
 
-/** Skeleton for the wallets hero + account groups. */
+function SectionSkeleton({ rows }: { rows: number }) {
+  return (
+    <div className={cn(CARD, 'overflow-hidden')}>
+      <div className="border-b border-border px-4 py-4 md:px-5">
+        <Skeleton className="h-5 w-32" />
+      </div>
+      <ListRowsSkeleton rows={rows} />
+    </div>
+  )
+}
+
+/** Skeleton for the wallets page; mirrors the grid in app/wallets/page.tsx. */
 export function WalletsSkeleton() {
   return (
-    <div className="flex flex-col gap-6" aria-busy="true" aria-label="Memuat dompet">
-      <HeroSkeleton />
-      <div className={cn(CARD, 'overflow-hidden')}>
-        <div className="border-b border-border px-4 py-4 md:px-5">
-          <Skeleton className="h-5 w-32" />
-        </div>
-        <ListRowsSkeleton rows={3} />
+    <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-12" aria-busy="true" aria-label="Memuat dompet">
+      <div className="flex min-w-0 flex-col gap-6 lg:col-span-7">
+        <HeroSkeleton />
+        <SectionSkeleton rows={4} />
+      </div>
+      <div className="flex min-w-0 flex-col gap-6 lg:col-span-5">
+        <SectionSkeleton rows={2} />
+        <SectionSkeleton rows={3} />
       </div>
     </div>
   )

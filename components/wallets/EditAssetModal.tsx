@@ -5,6 +5,7 @@ import { Loader2 } from 'lucide-react'
 import { Asset, AssetType, AssetStatus } from '@/types'
 import { FIELD_CLASS, FormDialog, FormError, FormField } from '@/components/shared/FormDialog'
 import { Button } from '@/components/ui/button'
+import { ASSET_TYPE_OPTION_LABELS, ASSET_TYPE_ORDER } from '@/lib/constants'
 import { updateAsset } from '@/lib/queries'
 import { triggerRefresh } from '@/lib/realtimeEvents'
 import { cn } from '@/lib/utils'
@@ -93,10 +94,11 @@ export function EditAssetModal({ asset, open, onClose, onSaved }: Props) {
               onChange={e => setAssetType(e.target.value as AssetType)}
               className={FIELD_CLASS}
             >
-              <option value="SAHAM">Saham (Portofolio Saham)</option>
-              <option value="INVESTASI">Investasi (Reksadana/Kripto/Emas)</option>
-              <option value="TETAP">Aset Tetap (Gadget/Barang)</option>
-              <option value="LIKUID">Kas / Deposito</option>
+              {ASSET_TYPE_ORDER.map(type => (
+                <option key={type} value={type}>
+                  {ASSET_TYPE_OPTION_LABELS[type]}
+                </option>
+              ))}
             </select>
           </FormField>
 
