@@ -5,7 +5,7 @@ import Link from 'next/link'
 import { CheckCircle2, Loader2 } from 'lucide-react'
 import { BillWithMeta } from '@/types'
 import { ACCOUNT_LABELS, MAX_TRANSACTION_AMOUNT, billDefaultTransactionCategory } from '@/lib/constants'
-import { isDebtAccountName } from '@/lib/bankThemes'
+import { isDebtAccountName, resolveBillCardAccount } from '@/lib/bankThemes'
 import { formatRupiah } from '@/lib/formatters'
 import { markBillPaid } from '@/lib/queries'
 import { isCategoryAllowedForFlow } from '@/lib/categoryBuckets'
@@ -62,11 +62,22 @@ export function PayBillModal({
     [accounts]
   )
 
+  // Card / pay-later wallet this bill settles (null = untracked, stays an expense).
+  const cardAccount = useMemo(
+    () => (bill ? resolveBillCardAccount(bill, accounts) : null),
+    [bill, accounts]
+  )
+
   const defaultAccountForBill = useMemo(() => {
     if (!bill) return ''
-    if (bill.source_account) return bill.source_account
-    return liquidAccounts[0]?.account_name ?? accounts[0]?.account_name ?? ''
-  }, [bill, liquidAccounts, accounts])
+    // A card can't pay its own bill, so ignore it as the default source.
+    if (bill.source_account && bill.source_account !== cardAccount) return bill.source_account
+    return (
+      liquidAccounts[0]?.account_name ??
+      accounts.find((a) => a.account_name !== cardAccount)?.account_name ??
+      ''
+    )
+  }, [bill, cardAccount, liquidAccounts, accounts])
 
   // Only real, expense-eligible categories from the user's category list.
   const categoryOptions = useMemo(() => {
@@ -109,10 +120,11 @@ export function PayBillModal({
   }, [open, accountsLoading, accounts.length])
 
   useEffect(() => {
-    if (open && bill && !accountTouched && !bill.source_account && defaultAccountForBill) {
+    const needsDefault = !bill?.source_account || bill.source_account === cardAccount
+    if (open && bill && !accountTouched && needsDefault && defaultAccountForBill) {
       setSourceAccount(defaultAccountForBill)
     }
-  }, [open, bill, accountTouched, defaultAccountForBill])
+  }, [open, bill, cardAccount, accountTouched, defaultAccountForBill])
 
   if (!bill) return null
 
@@ -153,6 +165,10 @@ export function PayBillModal({
       }
       if (!sourceAccount || !accounts.some((a) => a.account_name === sourceAccount)) {
         setError('Rekening sumber tidak valid. Pilih salah satu dompet kamu.')
+        return
+      }
+      if (sourceAccount === cardAccount) {
+        setError('Rekening sumber tidak boleh sama dengan kartu yang dibayar. Pilih dompet lain.')
         return
       }
     }
@@ -360,7 +376,7 @@ export function PayBillModal({
                 id={categoryId}
                 name="category"
                 value={category}
-                disabled={!createTransaction}
+                disabled={!createTransaction || Boolean(cardAccount)}
                 onChange={(e) => setCategory(e.target.value)}
                 className="w-full h-11 px-3 bg-slate-50 dark:bg-slate-900/80 border border-slate-300 dark:border-slate-700 rounded-xl text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/30 focus:border-emerald-600 disabled:opacity-50"
               >
@@ -395,7 +411,11 @@ export function PayBillModal({
                 Catat sebagai transaksi
               </label>
               <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                {hasAccounts ? 'Saldo akun otomatis berkurang' : 'Butuh rekening dulu'}
+                {!hasAccounts
+                  ? 'Butuh rekening dulu'
+                  : cardAccount
+                    ? `Dicatat sebagai transfer ke ${ACCOUNT_LABELS[cardAccount] ?? cardAccount}, bukan pengeluaran baru`
+                    : 'Saldo akun otomatis berkurang'}
               </p>
             </div>
             <Switch

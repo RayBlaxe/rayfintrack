@@ -1,10 +1,11 @@
 'use client'
 
-import React, { useState, useEffect } from 'react'
+import React, { useState, useEffect, useMemo } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { X, Loader2, CheckCircle2, ArrowRight } from 'lucide-react'
 import { PersonalLiability, Account } from '@/types'
 import { ACCOUNT_LABELS } from '@/lib/constants'
+import { isDebtAccountName } from '@/lib/bankThemes'
 import { formatRupiah } from '@/lib/formatters'
 import { payPersonalLiability } from '@/lib/liabilities'
 
@@ -17,27 +18,43 @@ interface Props {
 }
 
 export function PayLiabilityModal({ liability, accounts, open, onClose, onSuccess }: Props) {
-  const [sourceAccount, setSourceAccount] = useState<string>('BCA')
+  const [sourceAccount, setSourceAccount] = useState<string>('')
   const [amount, setAmount] = useState<string>('')
   const [paymentDate, setPaymentDate] = useState<string>('')
   const [notes, setNotes] = useState<string>('')
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
 
+  // The user's real wallets that can pay a debt (cards / pay-later excluded)
+  const payableAccounts = useMemo(
+    () => accounts.filter(a => !isDebtAccountName(a.account_name)),
+    [accounts]
+  )
+  // The debt's own wallet when the user still has it, else their first one
+  const defaultSource: string =
+    (payableAccounts.find(a => a.account_name === liability?.source_account) ?? payableAccounts[0])
+      ?.account_name ?? ''
+
   useEffect(() => {
     if (liability) {
       setAmount(String(liability.remaining_amount))
-      setSourceAccount(liability.source_account || 'BCA')
+      setSourceAccount(defaultSource)
       setPaymentDate(new Date().toISOString().slice(0, 10))
       setNotes('')
       setError('')
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [liability])
+
+  // Keep the selection on a wallet that exists (wallets can load or change after
+  // opening), so the dropdown never shows a different wallet than gets charged.
+  useEffect(() => {
+    if (!liability || payableAccounts.some(a => a.account_name === sourceAccount)) return
+    setSourceAccount(defaultSource)
+  }, [liability, payableAccounts, sourceAccount, defaultSource])
 
   if (!open || !liability) return null
 
-  // Liquid accounts with balance
-  const payableAccounts = accounts.filter(a => !['MEGA_SYARIAH', 'HONEST_CARD'].includes(a.account_name))
   const selectedAcc = accounts.find(a => a.account_name === sourceAccount)
 
   async function handlePay(e: React.FormEvent) {
@@ -50,6 +67,15 @@ export function PayLiabilityModal({ liability, accounts, open, onClose, onSucces
 
     if (numAmount > liability!.remaining_amount) {
       setError(`Nominal pembayaran melebihi sisa utang (${formatRupiah(liability!.remaining_amount)})`)
+      return
+    }
+
+    if (!payableAccounts.some(a => a.account_name === sourceAccount)) {
+      setError(
+        payableAccounts.length === 0
+          ? 'Belum ada rekening untuk membayar. Tambahkan dompet dulu di halaman Dompet.'
+          : 'Rekening sumber tidak valid. Pilih salah satu dompet kamu.'
+      )
       return
     }
 
@@ -132,6 +158,7 @@ export function PayLiabilityModal({ liability, accounts, open, onClose, onSucces
                 onChange={e => setSourceAccount(e.target.value)}
                 className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 text-sm focus:outline-none focus:border-emerald-500"
               >
+                {payableAccounts.length === 0 && <option value="">Belum ada rekening</option>}
                 {payableAccounts.map(acc => (
                   <option key={acc.id} value={acc.account_name}>
                     {ACCOUNT_LABELS[acc.account_name] ?? acc.account_name} (Saldo: {formatRupiah(acc.current_balance)})

@@ -15,7 +15,8 @@ import {
   RecurringBill,
 } from '@/types'
 import { getStartOfMonth, getEndOfMonth } from '@/lib/formatters'
-import { billDefaultTransactionCategory } from '@/lib/constants'
+import { billDefaultTransactionCategory, TRANSFER_CATEGORIES } from '@/lib/constants'
+import { isCardBillType, resolveBillCardAccount } from '@/lib/bankThemes'
 import {
   isMissingUserSettingsTableError,
   type UserSettingsPatch,
@@ -421,20 +422,35 @@ export async function insertAccount(account: {
   return data as Account
 }
 
+/**
+ * Update a wallet. A balance change must state the balance it was based on
+ * (`balance.from`); if a transaction moved the balance in the meantime the
+ * write is refused instead of silently erasing that change.
+ */
 export async function updateAccount(
   id: string,
-  updates: { account_name?: string; current_balance?: number }
+  updates: { account_name?: string; balance?: { from: number; to: number } }
 ): Promise<Account> {
   const sb = getSupabaseClient()
   const payload: any = {
     updated_at: new Date().toISOString(),
   }
   if (updates.account_name) payload.account_name = updates.account_name.trim().toUpperCase()
-  if (updates.current_balance !== undefined) payload.current_balance = updates.current_balance
+  if (updates.balance) payload.current_balance = updates.balance.to
 
-  const { data, error } = await sb.from('accounts').update(payload).eq('id', id).select().single()
+  let query = sb.from('accounts').update(payload).eq('id', id)
+  if (updates.balance) query = query.eq('current_balance', updates.balance.from)
+
+  const { data, error } = await query.select()
   if (error) throw error
-  return data as Account
+  if (!data || data.length === 0) {
+    throw new Error(
+      updates.balance
+        ? 'Saldo rekening ini sudah berubah sejak form dibuka, jadi perubahan belum disimpan. Tutup lalu buka lagi untuk melihat saldo terbaru.'
+        : 'Rekening tidak ditemukan'
+    )
+  }
+  return data[0] as Account
 }
 
 export async function deleteAccount(id: string): Promise<void> {
@@ -710,12 +726,25 @@ export async function markBillPaid(
     throw new Error('Rekening sumber tidak valid. Pilih salah satu dompet kamu.')
   }
 
+  // Purchases on a tracked card / pay-later wallet are already EXPENSEs, so
+  // paying its bill only moves money onto the card. Anything else stays EXPENSE.
+  const cardAccount =
+    shouldCreateTransaction && isCardBillType(bill.bill_type)
+      ? resolveBillCardAccount(bill, await fetchAccounts())
+      : null
+  if (cardAccount && cardAccount === sourceAccount) {
+    throw new Error('Rekening sumber tidak boleh sama dengan kartu yang dibayar. Pilih dompet lain.')
+  }
+
   let transactionId: string | null = null
   if (shouldCreateTransaction) {
     const tx = await insertClientTransaction({
-      flow_type: 'EXPENSE',
+      flow_type: cardAccount ? 'TRANSFER_INTERNAL' : 'EXPENSE',
       source_account: sourceAccount,
-      category: opts.category || billDefaultTransactionCategory(bill.bill_type),
+      destination_account: cardAccount,
+      category: cardAccount
+        ? TRANSFER_CATEGORIES[0]
+        : opts.category || billDefaultTransactionCategory(bill.bill_type),
       description: bill.name,
       merchant_name: bill.provider,
       transaction_date: format(paidAt, 'yyyy-MM-dd'),

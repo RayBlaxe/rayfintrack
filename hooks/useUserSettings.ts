@@ -99,6 +99,8 @@ async function loadUserSettings(userId: string): Promise<void> {
     loadedUsers.add(userId)
 
     // First-run migration: upload settings that only exist on this device.
+    // `local` comes from keys scoped to this user id, so it can't be another
+    // user's data; never feed unscoped localStorage values into this patch.
     const migrationPatch: UserSettingsPatch = {}
     if (row?.custom_baseline == null && local.custom_baseline != null) {
       migrationPatch.custom_baseline = local.custom_baseline

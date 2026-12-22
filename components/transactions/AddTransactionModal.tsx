@@ -15,7 +15,8 @@ import { defaultCategoryForFlow, isCategoryAllowedForFlow } from '@/lib/category
 import { useCategories } from '@/hooks/useCategories'
 import { useAccounts } from '@/hooks/useAccounts'
 import { useUserSettings } from '@/hooks/useUserSettings'
-import { LOCAL_LAST_ACCOUNT_KEY } from '@/lib/userSettings'
+import { useAuth } from '@/context/AuthContext'
+import { readLocalLastAccount, writeLocalLastAccount } from '@/lib/userSettings'
 
 interface Props {
   open: boolean
@@ -45,6 +46,7 @@ export function AddTransactionModal({
   onSaved,
   defaultFlowType = 'EXPENSE',
 }: Props) {
+  const { user } = useAuth()
   const { categories } = useCategories()
   const { accounts } = useAccounts()
   const { settings: userSettings, updateSettings: updateUserSettings } = useUserSettings()
@@ -119,12 +121,8 @@ export function AddTransactionModal({
       if (cloudAccount && accountNames.includes(cloudAccount)) {
         remembered = cloudAccount
       } else {
-        try {
-          const stored = localStorage.getItem(LOCAL_LAST_ACCOUNT_KEY) as AccountName | null
-          if (stored && accountNames.includes(stored)) remembered = stored
-        } catch {
-          remembered = ''
-        }
+        const stored = readLocalLastAccount(user?.id) as AccountName | null
+        if (stored && accountNames.includes(stored)) remembered = stored
       }
       setSourceAccount(remembered || accountNames[0] || '')
       setDestinationAccount('')
@@ -155,16 +153,12 @@ export function AddTransactionModal({
       if (cloudAccount && accountNames.includes(cloudAccount)) {
         remembered = cloudAccount
       } else {
-        try {
-          const stored = localStorage.getItem(LOCAL_LAST_ACCOUNT_KEY) as AccountName | null
-          if (stored && accountNames.includes(stored)) remembered = stored
-        } catch {
-          remembered = ''
-        }
+        const stored = readLocalLastAccount(user?.id) as AccountName | null
+        if (stored && accountNames.includes(stored)) remembered = stored
       }
       setSourceAccount(remembered || accountNames[0])
     }
-  }, [open, accountNames, sourceAccount, userSettings.last_used_account])
+  }, [open, accountNames, sourceAccount, userSettings.last_used_account, user?.id])
 
   // Adopt the cloud-remembered wallet when it arrives after the modal opened
   // (unless the user has already picked a wallet manually in this session).
@@ -284,11 +278,7 @@ export function AddTransactionModal({
 
       triggerRefresh()
       onSaved?.()
-      try {
-        localStorage.setItem(LOCAL_LAST_ACCOUNT_KEY, sourceAccount)
-      } catch {
-        // ignore storage errors
-      }
+      writeLocalLastAccount(user?.id, sourceAccount)
       // Sync last-used wallet to Supabase (falls back to localStorage only).
       void updateUserSettings({ last_used_account: sourceAccount })
       showToast(

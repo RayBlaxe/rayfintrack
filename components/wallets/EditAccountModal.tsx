@@ -47,15 +47,21 @@ export function EditAccountModal({ account, open, onClose, onSaved }: Props) {
     setLoading(true)
     setError('')
     try {
+      // Only write the balance when the user edited it: a rename must not put
+      // back the balance that was loaded when this modal opened.
+      const openedBalance = Number(account!.current_balance)
       await updateAccount(account!.id, {
         account_name: name.trim().toUpperCase(),
-        current_balance: numBalance,
+        balance:
+          numBalance !== openedBalance ? { from: openedBalance, to: numBalance } : undefined,
       })
       triggerRefresh()
       onSaved()
       onClose()
     } catch (err: any) {
       setError(err?.message || 'Gagal mengubah dompet')
+      // Reload wallets so reopening after a balance conflict shows fresh data.
+      triggerRefresh('accounts')
     } finally {
       setLoading(false)
     }

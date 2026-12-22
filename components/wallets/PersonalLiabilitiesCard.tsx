@@ -9,6 +9,7 @@ import { getPersonalLiabilities, fetchPersonalLiabilities, deletePersonalLiabili
 import { PayLiabilityModal } from './PayLiabilityModal'
 import { AddLiabilityModal } from './AddLiabilityModal'
 import { subscribeToRefresh } from '@/lib/realtimeEvents'
+import { useAuth } from '@/context/AuthContext'
 
 interface Props {
   accounts: Account[]
@@ -16,6 +17,8 @@ interface Props {
 }
 
 export function PersonalLiabilitiesCard({ accounts, onRefreshAccounts }: Props) {
+  const { user } = useAuth()
+  const userId = user?.id
   const [liabilities, setLiabilities] = useState<PersonalLiability[]>([])
   const [payingLiability, setPayingLiability] = useState<PersonalLiability | null>(null)
   const [isAddOpen, setIsAddOpen] = useState(false)
@@ -25,16 +28,18 @@ export function PersonalLiabilitiesCard({ accounts, onRefreshAccounts }: Props) 
       const data = await fetchPersonalLiabilities()
       setLiabilities(data)
     } catch {
-      setLiabilities(getPersonalLiabilities())
+      setLiabilities(getPersonalLiabilities(userId))
     }
   }
 
   useEffect(() => {
-    setLiabilities(getPersonalLiabilities())
+    if (!userId) return
+    setLiabilities(getPersonalLiabilities(userId))
     reload()
     const unsub = subscribeToRefresh(reload)
     return unsub
-  }, [])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [userId])
 
   const activeList = liabilities.filter(l => l.status === 'ACTIVE' && l.remaining_amount > 0)
   const paidList = liabilities.filter(l => l.status === 'PAID' || l.remaining_amount === 0)

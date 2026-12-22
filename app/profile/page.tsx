@@ -15,7 +15,8 @@ import { useCategories } from '@/hooks/useCategories'
 import { useHistoricalMonthlyExpense } from '@/hooks/useHistoricalMonthlyExpense'
 import { RealtimeProvider } from '@/components/dashboard/RealtimeProvider'
 import { computeFinancialHealthScore, compute503020, resolveCustomBaseline } from '@/lib/financialEngine'
-import { getPersonalLiabilities } from '@/lib/liabilities'
+import { usePersonalDebtTotal } from '@/hooks/usePersonalDebtTotal'
+import { clearLocalUserData, LOCAL_DAILY_SETTINGS_PREFIX } from '@/lib/userSettings'
 import { resolveExpenseBucket, type CategoryBucket } from '@/lib/categoryBuckets'
 import { formatRupiahCompact } from '@/lib/formatters'
 import {
@@ -94,11 +95,7 @@ export default function ProfilePage() {
     )
   }, [needsTotal, wantsTotal, savingsSpentTotal, metrics.totalBudgetThisMonth, metrics.totalIncomeThisMonth, date, daysInMonth, customBaseline])
 
-  const personalDebts = useMemo(() => {
-    if (typeof window === 'undefined') return 0
-    const list = getPersonalLiabilities()
-    return list.filter(l => l.status === 'ACTIVE').reduce((s, l) => s + l.remaining_amount, 0)
-  }, [])
+  const personalDebts = usePersonalDebtTotal()
 
   const totalAssetValue = useMemo(() => {
     return assets.reduce((s, a) => s + a.value, 0)
@@ -197,11 +194,10 @@ export default function ProfilePage() {
       }
 
       // Clear all local storage caches
+      clearLocalUserData()
       try {
-        localStorage.removeItem('rayfin_personal_liabilities_v1')
-        localStorage.removeItem('rayfin_financial_settings_v1')
         localStorage.removeItem('rayfin_ai_chat_v1')
-        localStorage.removeItem('rayfin_daily_budget_settings_v1')
+        if (user) localStorage.removeItem(`${LOCAL_DAILY_SETTINGS_PREFIX}${user.id}`)
       } catch {}
 
       await logout()

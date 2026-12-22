@@ -92,24 +92,9 @@ export function AdvisorChat() {
             setMessages(restored)
           }
         } else {
-          // Check if local storage has old messages to migrate
-          const localSaved = localStorage.getItem(STORAGE_KEY)
-          if (localSaved) {
-            try {
-              const parsed = JSON.parse(localSaved)
-              if (Array.isArray(parsed) && parsed.length > 0) {
-                if (active) setMessages(parsed.map((m: any) => ({ ...m, timestamp: new Date(m.timestamp) })))
-                // Send bulk migration to cloud
-                fetch('/api/advisor/chat', {
-                  method: 'POST',
-                  headers: { 'Content-Type': 'application/json' },
-                  body: JSON.stringify({ bulk: true, messages: parsed }),
-                }).then(() => {
-                  localStorage.removeItem(STORAGE_KEY)
-                })
-              }
-            } catch {}
-          }
+          // The legacy shared localStorage key belonged to whoever used the
+          // device last, so it is never uploaded to the current account.
+          localStorage.removeItem(STORAGE_KEY)
         }
       } catch (e) {
         console.warn('Gagal memuat chat cloud:', e)

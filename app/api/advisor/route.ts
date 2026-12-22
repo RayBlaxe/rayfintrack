@@ -6,12 +6,11 @@ import {
   type GenerateContentResponse,
   type Part,
 } from '@google/genai'
-import { createServerClient } from '@supabase/ssr'
-import type { SupabaseClient } from '@supabase/supabase-js'
-import { cookies } from 'next/headers'
+import type { SupabaseClient, User } from '@supabase/supabase-js'
 import { CATEGORY_EMOJI, DEFAULT_AI_RULES } from '@/lib/constants'
 import { sanitizeTransactionDate } from '@/lib/formatters'
-import { SUPABASE_URL, SUPABASE_ANON_KEY, GEMINI_API_KEY } from '@/lib/supabase/config'
+import { GEMINI_API_KEY } from '@/lib/supabase/config'
+import { getSupabaseServer } from '@/lib/supabase/server'
 import {
   ADVISOR_TOOL_DECLARATIONS,
   ANALYTICAL_TOOLS_SYSTEM_RULE,
@@ -23,6 +22,11 @@ import {
 
 const MAX_TOOL_TURNS = 3
 
+// Input caps: every accepted request is forwarded to a paid model.
+const MAX_MESSAGE_CHARS = 4000
+const MAX_HISTORY_ITEMS = 50
+const MAX_HISTORY_ITEM_CHARS = 8000
+
 const ACCOUNT_ENUM = [
   'BCA', 'CIMB_NIAGA', 'CIMB_OCTO_PAY', 'SEABANK', 'SHOPEEPAY',
   'GOPAY', 'DANA', 'CASH', 'MEGA_SYARIAH', 'HONEST_CARD', 'SPAYLATER', 'STOCKBIT',
@@ -31,22 +35,8 @@ const ACCOUNT_ENUM = [
 
 const FLOW_ENUM = ['EXPENSE', 'INCOME', 'TRANSFER_INTERNAL']
 
-async function getFinancialSnapshotAndUserRules() {
+async function getFinancialSnapshotAndUserRules(sb: SupabaseClient, user: User) {
   try {
-    const cookieStore = await cookies()
-    const sb = createServerClient(
-      SUPABASE_URL,
-      SUPABASE_ANON_KEY,
-      {
-        cookies: {
-          getAll: () => cookieStore.getAll(),
-          setAll: () => { }
-        }
-      }
-    )
-
-    const { data: { user } } = await sb.auth.getUser()
-
     const now = new Date()
     const monthYear = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`
     const startDate = `${monthYear}-01`
@@ -57,8 +47,8 @@ async function getFinancialSnapshotAndUserRules() {
       sb.from('accounts').select('account_name, current_balance'),
       sb.from('transactions').select('flow_type, amount, category').gte('transaction_date', startDate).lte('transaction_date', endDate),
       sb.from('budgets').select('category, limit_amount').eq('month_year', monthYear),
-      user?.id ? sb.from('user_ai_rules').select('rules_text').eq('user_id', user.id).single() : Promise.resolve({ data: null }),
-      user?.id ? sb.from('user_categories').select('name').eq('user_id', user.id) : Promise.resolve({ data: null }),
+      sb.from('user_ai_rules').select('rules_text').eq('user_id', user.id).single(),
+      sb.from('user_categories').select('name').eq('user_id', user.id),
     ])
 
     const balances = (accounts ?? []).map((a: any) => `${a.account_name}: Rp ${a.current_balance.toLocaleString('id-ID')}`).join(', ')
@@ -73,7 +63,7 @@ async function getFinancialSnapshotAndUserRules() {
 
     // Get custom user AI rules
     let userRulesText = rulesData?.rules_text
-    if (!userRulesText && user?.user_metadata?.ai_rules) {
+    if (!userRulesText && user.user_metadata?.ai_rules) {
       userRulesText = user.user_metadata.ai_rules
     }
     if (!userRulesText) {
@@ -83,17 +73,13 @@ async function getFinancialSnapshotAndUserRules() {
     const snapshot = `Saldo akun: ${balances}. Bulan ini: pemasukan Rp ${totalIncome.toLocaleString('id-ID')}, pengeluaran Rp ${totalExpense.toLocaleString('id-ID')}. Budget: ${budgetSummary || 'belum diset'}.`
 
     return {
-      sb,
-      userId: user?.id ?? null,
       snapshot,
       userRulesText,
       categories: combinedCategories,
     }
   } catch {
     return {
-      sb: null as SupabaseClient | null,
-      userId: null as string | null,
-      snapshot: 'Snapshot keuangan tidak tersedia.',
+      snapshot:'Snapshot keuangan tidak tersedia.',
       userRulesText: DEFAULT_AI_RULES,
       categories: Object.keys(CATEGORY_EMOJI),
     }
@@ -123,9 +109,29 @@ async function generateWithModelFallback(
 
 export async function POST(request: NextRequest) {
   try {
-    const { message, history = [] } = await request.json()
-    if (!message?.trim()) {
-      return NextResponse.json({ error: 'Message required' }, { status: 400 })
+    // middleware.ts skips /api, so authenticate here before parsing input,
+    // querying data or calling the model.
+    const sb: SupabaseClient = await getSupabaseServer()
+    const { data: { user }, error: authError } = await sb.auth.getUser()
+    if (authError || !user) {
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+    }
+    const userId = user.id
+
+    const body = await request.json().catch(() => null)
+    const message: unknown = body?.message
+    const history: unknown = body?.history ?? []
+    if (typeof message !== 'string' || !message.trim()) {
+      return NextResponse.json({ error: 'pesan tidak boleh kosong.' }, { status: 400 })
+    }
+    if (message.length > MAX_MESSAGE_CHARS) {
+      return NextResponse.json(
+        { error: `pesan terlalu panjang. Maksimal ${MAX_MESSAGE_CHARS} karakter.` },
+        { status: 400 }
+      )
+    }
+    if (!Array.isArray(history)) {
+      return NextResponse.json({ error: 'format riwayat chat tidak valid.' }, { status: 400 })
     }
 
     const now = new Date()
@@ -134,7 +140,7 @@ export async function POST(request: NextRequest) {
     const yesterdayDate = new Date(now.getTime() - 24 * 60 * 60 * 1000)
     const yesterdayStr = yesterdayDate.toLocaleDateString('sv-SE', { timeZone: 'Asia/Jakarta' })
 
-    const { sb, userId, snapshot, userRulesText, categories } = await getFinancialSnapshotAndUserRules()
+    const { snapshot, userRulesText, categories } = await getFinancialSnapshotAndUserRules(sb, user)
 
     const systemPrompt = `Kamu adalah RayFin AI Advisor — asisten keuangan pribadi cerdas dan akuntan pribadi.
 Hari ini: ${dayName}, ${todayStr} (kemarin: ${yesterdayStr}).
@@ -177,9 +183,9 @@ ATURAN UTAMA & EKSTRAKSI TRANSAKSI:
 ${ANALYTICAL_TOOLS_SYSTEM_RULE}`
 
     // Build normalized alternating turns for Gemini
-    const historyList = (history || []).map((h: any) => ({
-      role: h.role === 'assistant' ? 'model' : 'user',
-      parts: [{ text: String(h.content || '') }]
+    const historyList = history.slice(-MAX_HISTORY_ITEMS).map((h: any) => ({
+      role: h?.role === 'assistant' ? 'model' : 'user',
+      parts: [{ text: String(h?.content || '').slice(0, MAX_HISTORY_ITEM_CHARS) }]
     }))
 
     const contents: Content[] = []

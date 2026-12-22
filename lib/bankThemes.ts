@@ -3,6 +3,9 @@
  * Visual theme styling & brand helpers for Indonesian Banks, E-Wallets, Cash, and Credit Cards
  */
 
+import type { Account, BillType, RecurringBill } from '@/types'
+import { ACCOUNT_LABELS } from '@/lib/constants'
+
 export interface BankTheme {
   name: string
   label: string
@@ -392,6 +395,55 @@ export function isDebtAccountName(accountName: string): boolean {
   if (!norm) return false
   if (/(CARD|KREDIT|CREDIT|PAYLATER|CICILAN|VISA|MASTER)/.test(norm)) return true
   return isDebtAccountType(getBankTheme(accountName).type)
+}
+
+export function isCardBillType(billType: BillType): boolean {
+  return billType === 'CREDIT_CARD' || billType === 'PAY_LATER'
+}
+
+// Words that describe the instrument, not the brand — never enough for a match.
+const GENERIC_CARD_WORDS = new Set([
+  'KARTU', 'KREDIT', 'CREDIT', 'CARD', 'CC', 'VISA', 'MASTER', 'MASTERCARD',
+  'PAYLATER', 'PAY', 'LATER', 'CICILAN', 'TAGIHAN', 'BAYAR', 'BANK', 'SYARIAH',
+])
+
+function brandWords(...texts: (string | undefined)[]): Set<string> {
+  const words = texts.filter(Boolean).join(' ').toUpperCase().split(/[^A-Z0-9]+/)
+  return new Set(words.filter((w) => w.length > 1 && !GENERIC_CARD_WORDS.has(w)))
+}
+
+/**
+ * Which of the user's card / pay-later wallets does this bill settle?
+ * Bills have no explicit card column, so match the brand in the bill's name and
+ * provider ("Shopee PayLater" → SPAYLATER), then fall back to the bill's own
+ * account when that is a card. Returns null when nothing matches or the match
+ * is ambiguous — callers must then treat the bill as untracked.
+ */
+export function resolveBillCardAccount(
+  bill: Pick<RecurringBill, 'bill_type' | 'name' | 'provider' | 'source_account'>,
+  accounts: Pick<Account, 'account_name'>[]
+): string | null {
+  if (!isCardBillType(bill.bill_type)) return null
+
+  const cards = accounts
+    .map((a) => a.account_name as string)
+    .filter((name) => {
+      if (!isDebtAccountName(name)) return false
+      const isPayLater =
+        name.toUpperCase().includes('PAYLATER') || getBankTheme(name).type === 'PAYLATER'
+      return isPayLater === (bill.bill_type === 'PAY_LATER')
+    })
+
+  const billWords = brandWords(bill.name, bill.provider)
+  const scored = cards.map((name) => {
+    const words = brandWords(name, ACCOUNT_LABELS[name], getBankTheme(name).shortLabel)
+    return { name, score: [...words].filter((w) => billWords.has(w)).length }
+  })
+  const best = Math.max(0, ...scored.map((c) => c.score))
+  const matches = best > 0 ? scored.filter((c) => c.score === best).map((c) => c.name) : cards
+  if (best > 0 && matches.length === 1) return matches[0]
+
+  return matches.find((name) => name === bill.source_account) ?? null
 }
 
 export function getAccountTypeLabel(type: BankTheme['type']): string {

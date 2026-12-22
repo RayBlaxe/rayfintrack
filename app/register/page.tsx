@@ -2,7 +2,7 @@
 
 import { useState, Suspense } from 'react'
 import { motion } from 'framer-motion'
-import { ArrowRight, User, Lock, Loader2, Database } from 'lucide-react'
+import { ArrowRight, User, Lock, Loader2, Database, Ticket } from 'lucide-react'
 import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { getSupabaseClient } from '@/lib/supabase/client'
@@ -14,6 +14,7 @@ function RegisterForm() {
   const [username, setUsername] = useState(initialUsername)
   const [password, setPassword] = useState('')
   const [confirmPassword, setConfirmPassword] = useState('')
+  const [inviteCode, setInviteCode] = useState('')
   const [error, setError] = useState('')
   const [isLoading, setIsLoading] = useState(false)
   const [step, setStep] = useState(1)
@@ -50,57 +51,36 @@ function RegisterForm() {
     const email = `${formattedUsername}@rayfin.local`
 
     try {
-      // 1. Sign up user via Server API with fallback to Client Auth
+      // 1. Daftar hanya lewat Server API — di sanalah ALLOW_REGISTRATION / INVITE_CODE dicek.
       setStep(2)
-      let userId: string | null = null
-
-      let blockedError: string | null = null
-      try {
-        const res = await fetch('/api/auth/register', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ email, password, username: formattedUsername })
-        })
-        const data = await res.json()
-        if (res.status === 403) {
-          blockedError = data.error || 'Registrasi akun baru saat ini tidak diizinkan.'
-        } else if (res.ok && data.user?.id) {
-          userId = data.user.id
-        } else if (data.error && !data.error.includes('supabaseKey') && !data.error.includes('already registered')) {
-          throw new Error(data.error)
-        }
-      } catch (apiErr: any) {
-        console.warn('Server registration API failed, falling back to direct auth:', apiErr.message)
-      }
-
-      if (blockedError) {
-        throw new Error(blockedError)
-      }
-
-      // If Server API failed or user already created, fallback to client signUp
-      if (!userId) {
-        const { data: signUpData, error: signUpError } = await supabase.auth.signUp({
+      const trimmedInvite = inviteCode.trim()
+      const res = await fetch('/api/auth/register', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
           email,
           password,
-          options: {
-            data: { username: formattedUsername }
-          }
+          username: formattedUsername,
+          ...(trimmedInvite ? { inviteCode: trimmedInvite } : {}),
         })
-
-        if (signUpError && !signUpError.message.includes('already registered')) {
-          throw new Error(signUpError.message || 'Gagal membuat akun')
+      })
+      const data = await res.json().catch(() => null)
+      if (!res.ok || !data?.user?.id) {
+        const apiError = typeof data?.error === 'string' ? data.error : ''
+        if (/already (been )?registered/i.test(apiError)) {
+          throw new Error('Username sudah terdaftar. Silakan masuk lewat halaman login.')
         }
-        userId = signUpData?.user?.id || null
+        throw new Error(apiError || 'Gagal membuat akun. Coba lagi.')
       }
 
       // 2. Langsung Login agar mendapat sesi di browser
-      const { data: signInData, error: signInError } = await supabase.auth.signInWithPassword({
+      const { error: signInError } = await supabase.auth.signInWithPassword({
         email,
         password,
       })
       if (signInError) throw signInError
 
-      const activeUserId = userId || signInData?.user?.id
+      const activeUserId: string = data.user.id
 
       // 3. Pastikan row di profiles ada
       if (activeUserId) {
@@ -203,6 +183,27 @@ function RegisterForm() {
             placeholder="Ulangi password"
             className="w-full h-12 pl-10 pr-4 bg-slate-50 dark:bg-slate-900/80 border border-slate-300 dark:border-slate-700 rounded-2xl text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:border-emerald-600 dark:focus:border-emerald-400 focus:ring-2 focus:ring-emerald-600/20 transition-all font-medium"
             required
+          />
+        </div>
+      </div>
+
+      <div className="space-y-1.5">
+        <label htmlFor="invite-code" className="text-xs font-semibold text-slate-700 dark:text-slate-300">Kode Undangan</label>
+        <div className="relative flex items-center">
+          <div className="absolute left-3.5 text-slate-400 pointer-events-none">
+            <Ticket className="h-4 w-4" />
+          </div>
+          <input
+            id="invite-code"
+            type="text"
+            value={inviteCode}
+            onChange={(e) => {
+              setInviteCode(e.target.value)
+              if (error) setError('')
+            }}
+            placeholder="Isi jika kamu punya kode undangan"
+            autoComplete="off"
+            className="w-full h-12 pl-10 pr-4 bg-slate-50 dark:bg-slate-900/80 border border-slate-300 dark:border-slate-700 rounded-2xl text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:border-emerald-600 dark:focus:border-emerald-400 focus:ring-2 focus:ring-emerald-600/20 transition-all font-medium"
           />
         </div>
       </div>

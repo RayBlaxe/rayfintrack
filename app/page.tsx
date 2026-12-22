@@ -28,7 +28,7 @@ import { useCategories } from '@/hooks/useCategories'
 import { useHistoricalMonthlyExpense } from '@/hooks/useHistoricalMonthlyExpense'
 import { resolveExpenseBucket, type CategoryBucket } from '@/lib/categoryBuckets'
 import { compute503020, computeFinancialHealthScore, resolveCustomBaseline } from '@/lib/financialEngine'
-import { getPersonalLiabilities } from '@/lib/liabilities'
+import { usePersonalDebtTotal } from '@/hooks/usePersonalDebtTotal'
 import { formatMonthYear } from '@/lib/formatters'
 
 export default function DashboardPage() {
@@ -172,11 +172,7 @@ export default function DashboardPage() {
   , [metrics.totalExpenseThisMonth, budget503020.effectiveBaseline])
 
   // Active Personal Debt
-  const personalDebts = useMemo(() => {
-    if (typeof window === 'undefined') return 0
-    const list = getPersonalLiabilities()
-    return list.filter(l => l.status === 'ACTIVE').reduce((s, l) => s + l.remaining_amount, 0)
-  }, [])
+  const personalDebts = usePersonalDebtTotal()
 
   const totalAssetValue = metrics.assetValue ?? 0
 

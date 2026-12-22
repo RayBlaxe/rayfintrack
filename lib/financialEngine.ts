@@ -6,7 +6,7 @@
  * - 4-Pillar Composite Financial Health Score (0-100)
  */
 
-import { LOCAL_FINANCIAL_SETTINGS_KEY } from './userSettings'
+import { LOCAL_FINANCIAL_SETTINGS_KEY, userScopedKey } from './userSettings'
 
 export interface Budget503020Result {
   effectiveBaseline: number
@@ -39,52 +39,38 @@ export interface HealthScoreResult {
   }
 }
 
-const SETTINGS_KEY = LOCAL_FINANCIAL_SETTINGS_KEY
-
 function normalizePositiveAmount(value: number | null | undefined): number | null {
   if (value === null || value === undefined) return null
   const num = Number(value)
   return Number.isFinite(num) && num > 0 ? num : null
 }
 
-export function getStoredEstimatedIncome(): number | null {
-  if (typeof window === 'undefined') return null
-  try {
-    const val = localStorage.getItem(SETTINGS_KEY)
-    if (val) {
-      const parsed = JSON.parse(val)
-      if (parsed.estimatedMonthlyIncome && !isNaN(Number(parsed.estimatedMonthlyIncome))) {
-        return Number(parsed.estimatedMonthlyIncome)
-      }
-    }
-  } catch (e) {
-    console.warn('Error reading stored income setting:', e)
-  }
-  return null
-}
-
-export function setStoredEstimatedIncome(amount: number): void {
-  if (typeof window === 'undefined') return
+/** Offline cache of the income target; read back via readLocalUserSettings(). */
+export function setStoredEstimatedIncome(userId: string | null | undefined, amount: number): void {
+  if (typeof window === 'undefined' || !userId) return
   try {
     const payload = {
       estimatedMonthlyIncome: amount,
       updatedAt: new Date().toISOString(),
     }
-    localStorage.setItem(SETTINGS_KEY, JSON.stringify(payload))
+    localStorage.setItem(
+      userScopedKey(LOCAL_FINANCIAL_SETTINGS_KEY, userId),
+      JSON.stringify(payload)
+    )
   } catch (e) {
     console.warn('Error saving income setting:', e)
   }
 }
 
 /**
- * Custom 50/30/20 baseline resolution:
- * cloud-synced `user_settings.custom_baseline` wins when present; otherwise
- * fall back to the localStorage cache from before cloud sync existed.
+ * Custom 50/30/20 baseline resolution. Pass `custom_baseline` from
+ * useUserSettings(), which already merges the cloud value with this user's
+ * offline cache.
  */
 export function resolveCustomBaseline(
-  cloudBaseline?: number | null
+  customBaseline?: number | null
 ): number | undefined {
-  return normalizePositiveAmount(cloudBaseline) ?? getStoredEstimatedIncome() ?? undefined
+  return normalizePositiveAmount(customBaseline) ?? undefined
 }
 
 /**
@@ -100,10 +86,8 @@ export function getEffectiveBaseline(
   realizedIncome: number,
   userEstimatedIncome?: number | null
 ): { baseline: number; source: 'USER_TARGET' | 'BUDGET_SUM' | 'REALIZED_INCOME' | 'DEFAULT' } {
-  const userSetting = userEstimatedIncome ?? getStoredEstimatedIncome()
-
-  if (userSetting && userSetting > 0) {
-    return { baseline: userSetting, source: 'USER_TARGET' }
+  if (userEstimatedIncome && userEstimatedIncome > 0) {
+    return { baseline: userEstimatedIncome, source: 'USER_TARGET' }
   }
 
   if (totalBudgetLimit && totalBudgetLimit > 0) {

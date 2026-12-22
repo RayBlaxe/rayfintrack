@@ -26,9 +26,51 @@ export const EMPTY_USER_SETTINGS: UserSettingsValues = {
   last_used_account: null,
 }
 
-export const LOCAL_FINANCIAL_SETTINGS_KEY = 'rayfin_financial_settings_v1'
 export const LOCAL_DAILY_SETTINGS_PREFIX = 'rayfin_daily_budget_settings_'
-export const LOCAL_LAST_ACCOUNT_KEY = 'rayfin_last_account_v1'
+
+// Base names only — always go through userScopedKey(). Older versions stored
+// data under the bare names, shared by everyone on the device. Nobody can tell
+// whose data that is, so it is never read or uploaded, only removed on logout.
+export const LOCAL_FINANCIAL_SETTINGS_KEY = 'rayfin_financial_settings_v1'
+export const LOCAL_LIABILITIES_KEY = 'rayfin_personal_liabilities_v1'
+const LOCAL_LAST_ACCOUNT_KEY = 'rayfin_last_account_v1'
+
+export function userScopedKey(baseKey: string, userId: string): string {
+  return `${baseKey}:${userId}`
+}
+
+/** Remove cached income target, last wallet and debts from this device. */
+export function clearLocalUserData(): void {
+  if (typeof window === 'undefined') return
+  const baseKeys = [LOCAL_FINANCIAL_SETTINGS_KEY, LOCAL_LIABILITIES_KEY, LOCAL_LAST_ACCOUNT_KEY]
+  try {
+    for (const key of Object.keys(localStorage)) {
+      if (baseKeys.some((base) => key === base || key.startsWith(`${base}:`))) {
+        localStorage.removeItem(key)
+      }
+    }
+  } catch {
+    // ignore storage errors
+  }
+}
+
+export function readLocalLastAccount(userId: string | null | undefined): string | null {
+  if (typeof window === 'undefined' || !userId) return null
+  try {
+    return localStorage.getItem(userScopedKey(LOCAL_LAST_ACCOUNT_KEY, userId))?.trim() || null
+  } catch {
+    return null
+  }
+}
+
+export function writeLocalLastAccount(userId: string | null | undefined, account: string): void {
+  if (typeof window === 'undefined' || !userId) return
+  try {
+    localStorage.setItem(userScopedKey(LOCAL_LAST_ACCOUNT_KEY, userId), account)
+  } catch {
+    // ignore storage errors
+  }
+}
 
 function positiveNumber(value: unknown): number | null {
   if (value === null || value === undefined || value === '') return null
@@ -45,7 +87,7 @@ export function readLocalUserSettings(userId: string): UserSettingsValues {
   if (typeof window === 'undefined') return result
 
   try {
-    const rawFinancial = localStorage.getItem(LOCAL_FINANCIAL_SETTINGS_KEY)
+    const rawFinancial = localStorage.getItem(userScopedKey(LOCAL_FINANCIAL_SETTINGS_KEY, userId))
     if (rawFinancial) {
       const parsed = JSON.parse(rawFinancial)
       result.custom_baseline = positiveNumber(parsed?.estimatedMonthlyIncome)
@@ -64,14 +106,7 @@ export function readLocalUserSettings(userId: string): UserSettingsValues {
     // ignore malformed local cache
   }
 
-  try {
-    const rawAccount = localStorage.getItem(LOCAL_LAST_ACCOUNT_KEY)
-    if (rawAccount && rawAccount.trim()) {
-      result.last_used_account = rawAccount.trim()
-    }
-  } catch {
-    // ignore storage errors
-  }
+  result.last_used_account = readLocalLastAccount(userId)
 
   return result
 }

@@ -3,6 +3,7 @@
 import React, { createContext, useContext, useState, useEffect } from 'react'
 import { useRouter, usePathname } from 'next/navigation'
 import { getSupabaseClient } from '@/lib/supabase/client'
+import { clearLocalUserData } from '@/lib/userSettings'
 import type { Profile } from '@/types'
 
 interface AuthContextType {
@@ -101,6 +102,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const logout = async () => {
     setIsLoading(true)
     await supabase.auth.signOut()
+    clearLocalUserData()
     setUser(null)
     setIsLoading(false)
     router.push('/login')

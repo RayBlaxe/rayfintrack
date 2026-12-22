@@ -6,6 +6,7 @@ import { X, Sliders, CheckCircle2, Info, Loader2 } from 'lucide-react'
 import { formatRupiah } from '@/lib/formatters'
 import { setStoredEstimatedIncome } from '@/lib/financialEngine'
 import { triggerRefresh } from '@/lib/realtimeEvents'
+import { useAuth } from '@/context/AuthContext'
 import { useUserSettings } from '@/hooks/useUserSettings'
 import { showToast } from '@/components/ui/toast'
 
@@ -24,6 +25,7 @@ export function NeedsWantsSavingsModal({
   onClose,
   onSaved,
 }: Props) {
+  const { user } = useAuth()
   const { updateSettings: updateUserSettings } = useUserSettings()
   const [estimatedIncome, setEstimatedIncome] = useState(String(currentBaseline || totalBudgetLimit || 5000000))
   const [saving, setSaving] = useState(false)
@@ -54,7 +56,7 @@ export function NeedsWantsSavingsModal({
 
     setSaving(true)
     // Keep localStorage hot as offline fallback, then sync to Supabase.
-    setStoredEstimatedIncome(numericBaseline)
+    setStoredEstimatedIncome(user?.id, numericBaseline)
     const synced = await updateUserSettings({ custom_baseline: numericBaseline })
     setSaving(false)
     triggerRefresh()
