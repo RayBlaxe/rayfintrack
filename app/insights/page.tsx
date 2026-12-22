@@ -2,7 +2,7 @@
 
 import { useState, useMemo, useEffect, useCallback } from 'react'
 import { motion } from 'framer-motion'
-import { ShieldCheck, AlertTriangle, PieChart, TrendingUp, Wallet, ArrowUpRight, ArrowDownRight } from 'lucide-react'
+import { PieChart, TrendingUp } from 'lucide-react'
 import {
   BarChart,
   Bar,
@@ -13,9 +13,10 @@ import {
   ResponsiveContainer,
 } from 'recharts'
 import { RealtimeProvider } from '@/components/dashboard/RealtimeProvider'
-import { Header } from '@/components/layout/Header'
+import { NeedsWantsSavings } from '@/components/dashboard/NeedsWantsSavings'
 import { MonthPicker } from '@/components/shared/MonthPicker'
-import { ErrorBanner } from '@/components/shared/StateFeedback'
+import { PageHeader } from '@/components/shared/PageHeader'
+import { EmptyState, ErrorBanner } from '@/components/shared/StateFeedback'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useTransactions } from '@/hooks/useTransactions'
 import { useAccounts } from '@/hooks/useAccounts'
@@ -36,6 +37,7 @@ import { fetchTransactions } from '@/lib/queries'
 import { subscribeToRefresh } from '@/lib/realtimeEvents'
 import { resolveExpenseBucket, type CategoryBucket } from '@/lib/categoryBuckets'
 import { compute503020, resolveCustomBaseline } from '@/lib/financialEngine'
+import { cn } from '@/lib/utils'
 import { Transaction } from '@/types'
 
 interface CashflowPoint {
@@ -59,23 +61,21 @@ function CashflowTooltip({
   const pengeluaran = Number(payload.find((p) => p.dataKey === 'pengeluaran')?.value ?? 0)
 
   return (
-    <div className="bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-xl shadow-xl p-3 text-xs space-y-1.5">
-      <p className="font-bold text-slate-900 dark:text-slate-100">{label}</p>
+    <div className="space-y-1.5 rounded-lg border border-border bg-popover p-3 text-xs shadow-md">
+      <p className="font-semibold text-foreground">{label}</p>
       <div className="flex items-center justify-between gap-4">
-        <span className="flex items-center gap-1.5 text-slate-600 dark:text-slate-400">
-          <span className="h-2 w-2 rounded-full bg-emerald-500" />
+        <span className="flex items-center gap-1.5 text-muted-foreground">
+          <span className="h-2 w-2 rounded-full bg-income" />
           Pemasukan
         </span>
-        <span className="tabular-nums font-bold text-emerald-600 dark:text-emerald-400">
-          {formatRupiah(pemasukan)}
-        </span>
+        <span className="font-semibold tabular-nums text-foreground">{formatRupiah(pemasukan)}</span>
       </div>
       <div className="flex items-center justify-between gap-4">
-        <span className="flex items-center gap-1.5 text-slate-600 dark:text-slate-400">
-          <span className="h-2 w-2 rounded-full bg-rose-500" />
+        <span className="flex items-center gap-1.5 text-muted-foreground">
+          <span className="h-2 w-2 rounded-full bg-expense" />
           Pengeluaran
         </span>
-        <span className="tabular-nums font-bold text-rose-600 dark:text-rose-400">
+        <span className="font-semibold tabular-nums text-foreground">
           {formatRupiah(pengeluaran)}
         </span>
       </div>
@@ -88,7 +88,7 @@ function MetricCardSkeleton({ label }: { label: string }) {
     <div
       aria-busy="true"
       aria-label={label}
-      className="p-5 rounded-3xl bg-card border border-border shadow-sm space-y-2"
+      className="space-y-2 rounded-xl border border-border bg-card p-4 md:p-5"
     >
       <Skeleton className="h-3.5 w-36" />
       <Skeleton className="h-8 w-40" />
@@ -202,7 +202,7 @@ export default function InsightsPage() {
     const list = Object.entries(map).map(([category, amount]) => ({
       category,
       amount,
-      color: CATEGORY_COLORS[category] || '#10B981',
+      color: CATEGORY_COLORS[category] || 'var(--muted-foreground)',
       emoji: CATEGORY_EMOJI[category] || '📦',
     }))
 
@@ -291,15 +291,6 @@ export default function InsightsPage() {
     customBaseline,
   ])
 
-  const ratios = {
-    needsAmount: budget503020.needsAmount,
-    wantsAmount: budget503020.wantsAmount,
-    savingsAmount: budget503020.savingsAmount,
-    needsPct: Math.round(budget503020.needsPctOfBaseline),
-    wantsPct: Math.round(budget503020.wantsPctOfBaseline),
-    savingsPct: Math.round(budget503020.savingsPctOfBaseline),
-  }
-
   // 4. Emergency Runway — same source as Dompet & Profil: average of the last
   // 3 complete months (useHistoricalMonthlyExpense), never the partial month.
   const runway = useMemo(() => {
@@ -311,12 +302,12 @@ export default function InsightsPage() {
   const runwayMonths = runway.months === null ? null : runway.months.toFixed(1)
   const runwayStatus =
     runway.months === null
-      ? { label: 'BUTUH DATA HISTORIS', color: 'text-slate-500 dark:text-slate-400 bg-slate-500/10 border-slate-500/30' }
+      ? { label: 'Butuh data historis', color: 'text-muted-foreground' }
       : runway.months >= 6
-      ? { label: 'SANGAT AMAN', color: 'text-emerald-500 bg-emerald-500/10 border-emerald-500/30' }
+      ? { label: 'Sangat aman', color: 'text-income' }
       : runway.months >= 3
-      ? { label: 'CUKUP', color: 'text-amber-500 bg-amber-500/10 border-amber-500/30' }
-      : { label: 'WASPADA', color: 'text-rose-500 bg-rose-500/10 border-rose-500/30' }
+      ? { label: 'Cukup', color: 'text-warning' }
+      : { label: 'Waspada', color: 'text-expense' }
 
   // 5. Top category & anomaly
   const topCategory = categorySpendingList[0]
@@ -325,17 +316,12 @@ export default function InsightsPage() {
 
   return (
     <RealtimeProvider>
-      <Header date={date} onDateChange={setDate} title="Financial Insights" />
-
-      <div className="p-4 md:p-6 max-w-7xl mx-auto space-y-6 pb-24">
-        {/* Header Desktop */}
-        <div className="hidden md:flex items-center justify-between">
-          <div>
-            <h1 className="text-2xl font-black text-slate-900 dark:text-slate-50 tracking-tight">Financial Insights</h1>
-            <p className="text-slate-500 dark:text-slate-400 text-sm mt-0.5">Analisis pos pengeluaran, rasio 50/30/20, & ketahanan dana</p>
-          </div>
-          <MonthPicker date={date} onChange={setDate} />
-        </div>
+      <div className="flex flex-col gap-6">
+        <PageHeader
+          title="Insights"
+          description="Pos pengeluaran, rasio 50/30/20, dan ketahanan dana"
+          month={<MonthPicker date={date} onChange={setDate} />}
+        />
 
         {loadError && (
           <ErrorBanner
@@ -353,88 +339,77 @@ export default function InsightsPage() {
           {accLoading || historyLoading ? (
             <MetricCardSkeleton label="Memuat emergency runway" />
           ) : (
-          <div className="p-5 rounded-3xl bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 shadow-sm flex items-center justify-between">
-            <div>
-              <div className="flex items-center gap-2 mb-1">
-                <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Emergency Runway</span>
-                <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${runwayStatus.color}`}>
-                  {runwayStatus.label}
-                </span>
-              </div>
-              <div
-                className={`text-3xl font-black tabular-nums ${
-                  runwayMonths === null
-                    ? 'text-slate-400 dark:text-slate-500 text-xl'
-                    : 'text-emerald-600 dark:text-emerald-400'
-                }`}
-              >
-                {runwayMonths === null ? 'Butuh data historis' : `${runwayMonths} Bulan`}
-              </div>
-              <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-                {runwayMonths === null
-                  ? `Kas likuid ${formatRupiah(totalLiquidCash)} · butuh minimal 1 bulan penuh pengeluaran`
-                  : `Berdasarkan kas likuid ${formatRupiah(totalLiquidCash)} · rata-rata ${formatRupiah(runway.avgMonthlyExpense)}/bln (${runway.monthsWithData} bln)`}
-              </p>
+          <section className="rounded-xl border border-border bg-card p-4 md:p-5">
+            <div className="flex items-center justify-between gap-3">
+              <h2 className="text-sm text-muted-foreground">Ketahanan dana darurat</h2>
+              {runwayMonths !== null && (
+                <span className={cn('text-xs font-semibold', runwayStatus.color)}>{runwayStatus.label}</span>
+              )}
             </div>
-            <div className="h-12 w-12 rounded-2xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 flex items-center justify-center">
-              <ShieldCheck className="w-6 h-6 text-emerald-600 dark:text-emerald-400" />
-            </div>
-          </div>
+            <p
+              className={cn(
+                'mt-1 text-xl font-semibold tabular-nums',
+                runwayMonths === null ? 'text-muted-foreground' : 'text-foreground'
+              )}
+            >
+              {runwayMonths === null ? 'Butuh data historis' : `${runwayMonths} bulan`}
+            </p>
+            <p className="mt-1 text-xs tabular-nums text-muted-foreground">
+              {runwayMonths === null
+                ? `Kas likuid ${formatRupiah(totalLiquidCash)}. Butuh minimal 1 bulan penuh pengeluaran.`
+                : `Kas likuid ${formatRupiah(totalLiquidCash)} ÷ rata-rata ${formatRupiah(runway.avgMonthlyExpense)}/bulan (${runway.monthsWithData} bulan data)`}
+            </p>
+          </section>
           )}
 
           {/* Top Expense Category */}
           {txPending ? (
             <MetricCardSkeleton label="Memuat pos pengeluaran terbesar" />
           ) : (
-          <div className="p-5 rounded-3xl bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 shadow-sm flex items-center justify-between">
-            <div>
-              <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Pos Pengeluaran Terbesar</span>
-              <div className="text-xl font-bold text-slate-900 dark:text-slate-100 mt-1 flex items-center gap-1.5">
-                {topCategory ? (
-                  <>
-                    <span>{topCategory.emoji}</span>
-                    <span>{topCategory.category}</span>
-                  </>
-                ) : (
-                  <span>Belum ada belanja</span>
-                )}
-              </div>
-              <p className="text-xs tabular-nums font-semibold text-rose-600 dark:text-rose-400 mt-1">
-                {topCategory ? `${formatRupiah(topCategory.amount)} (${Math.round((topCategory.amount / (totalExpense || 1)) * 100)}% dari total)` : 'Belum ada pengeluaran'}
+          <section className="rounded-xl border border-border bg-card p-4 md:p-5">
+            <h2 className="text-sm text-muted-foreground">Pos pengeluaran terbesar</h2>
+            <p
+              className={cn(
+                'mt-1 text-xl font-semibold',
+                topCategory ? 'text-foreground' : 'text-muted-foreground'
+              )}
+            >
+              {topCategory ? topCategory.category : 'Belum ada pengeluaran'}
+            </p>
+            {topCategory && (
+              <p className="mt-1 text-xs tabular-nums text-muted-foreground">
+                {`${formatRupiah(topCategory.amount)}, ${Math.round((topCategory.amount / (totalExpense || 1)) * 100)}% dari total pengeluaran`}
               </p>
-            </div>
-            <div className="h-12 w-12 rounded-2xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 flex items-center justify-center">
-              <AlertTriangle className="w-6 h-6 text-rose-600 dark:text-rose-400" />
-            </div>
-          </div>
+            )}
+          </section>
           )}
         </div>
 
         {/* Cashflow 6 Bulan */}
-        <section className="p-5 sm:p-6 rounded-3xl bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 shadow-sm space-y-4">
+        <section className="space-y-4 rounded-xl border border-border bg-card p-4 md:p-5">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 className="text-base font-bold text-slate-900 dark:text-slate-50 flex items-center gap-2">
-              <TrendingUp className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
-              <span>Cashflow 6 Bulan</span>
-            </h2>
-            <div className="flex items-center gap-4 text-xs font-semibold text-slate-600 dark:text-slate-400">
+            <h2 className="text-base font-semibold text-foreground">Arus kas 6 bulan</h2>
+            <div className="flex items-center gap-4 text-xs text-muted-foreground">
               <span className="flex items-center gap-1.5">
-                <span className="h-2.5 w-2.5 rounded-full bg-emerald-500" />
+                <span className="h-2.5 w-2.5 rounded-full bg-income" />
                 Pemasukan
               </span>
               <span className="flex items-center gap-1.5">
-                <span className="h-2.5 w-2.5 rounded-full bg-rose-500" />
+                <span className="h-2.5 w-2.5 rounded-full bg-expense" />
                 Pengeluaran
               </span>
             </div>
           </div>
 
           {cashflowLoading ? (
-            <div className="h-[240px] rounded-2xl bg-slate-100 dark:bg-slate-800/60 animate-pulse" />
+            <Skeleton className="h-[240px] w-full rounded-lg" />
           ) : !hasCashflowData ? (
-            <div className="h-[240px] flex items-center justify-center text-slate-400 text-sm">
-              Belum ada data pemasukan atau pengeluaran dalam 6 bulan terakhir.
-            </div>
+            <EmptyState
+              className="h-[240px] justify-center"
+              icon={TrendingUp}
+              title="Belum ada data arus kas"
+              description="Belum ada pemasukan atau pengeluaran dalam 6 bulan terakhir."
+            />
           ) : (
             <div className="h-[240px] w-full">
               <ResponsiveContainer width="100%" height="100%">
@@ -446,38 +421,37 @@ export default function InsightsPage() {
                   <CartesianGrid
                     strokeDasharray="3 3"
                     vertical={false}
-                    stroke="#94a3b8"
-                    strokeOpacity={0.2}
+                    stroke="var(--border)"
                   />
                   <XAxis
                     dataKey="label"
-                    tick={{ fontSize: 11, fill: '#94a3b8' }}
+                    tick={{ fontSize: 12, fill: 'var(--muted-foreground)' }}
                     axisLine={false}
                     tickLine={false}
                   />
                   <YAxis
                     tickFormatter={(v: number) => (v === 0 ? '' : formatRupiahCompact(v))}
-                    tick={{ fontSize: 11, fill: '#94a3b8' }}
+                    tick={{ fontSize: 12, fill: 'var(--muted-foreground)' }}
                     axisLine={false}
                     tickLine={false}
                     width={68}
                   />
                   <Tooltip
                     content={<CashflowTooltip />}
-                    cursor={{ fill: 'rgba(148, 163, 184, 0.1)' }}
+                    cursor={{ fill: 'var(--surface-2)' }}
                   />
                   <Bar
                     dataKey="pemasukan"
                     name="Pemasukan"
-                    fill="#10b981"
-                    radius={[6, 6, 0, 0]}
+                    fill="var(--income)"
+                    radius={[4, 4, 0, 0]}
                     maxBarSize={24}
                   />
                   <Bar
                     dataKey="pengeluaran"
                     name="Pengeluaran"
-                    fill="#f43f5e"
-                    radius={[6, 6, 0, 0]}
+                    fill="var(--expense)"
+                    radius={[4, 4, 0, 0]}
                     maxBarSize={24}
                   />
                 </BarChart>
@@ -487,15 +461,12 @@ export default function InsightsPage() {
         </section>
 
         {/* Grafik Batang Pos Pengeluaran (Post Graph) */}
-        <section className="p-5 sm:p-6 rounded-3xl bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 shadow-sm space-y-5">
-          <div className="flex items-center justify-between">
-            <h2 className="text-base font-bold text-slate-900 dark:text-slate-50 flex items-center gap-2">
-              <PieChart className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
-              <span>Distribusi Pos Pengeluaran (Post Graph)</span>
-            </h2>
-            <span className="text-xs tabular-nums font-bold text-slate-500 dark:text-slate-400">
-              {txPending ? <Skeleton className="h-4 w-28" /> : `Total: ${formatRupiah(totalExpense)}`}
-            </span>
+        <section className="space-y-5 rounded-xl border border-border bg-card p-4 md:p-5">
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <h2 className="text-base font-semibold text-foreground">Distribusi pos pengeluaran</h2>
+            <div className="text-sm tabular-nums text-muted-foreground">
+              {txPending ? <Skeleton className="h-4 w-28" /> : `Total ${formatRupiah(totalExpense)}`}
+            </div>
           </div>
 
           {txPending ? (
@@ -511,9 +482,7 @@ export default function InsightsPage() {
               ))}
             </div>
           ) : categorySpendingList.length === 0 ? (
-            <div className="py-10 text-center text-slate-400 text-sm">
-              Belum ada catatan pengeluaran pada periode ini.
-            </div>
+            <EmptyState icon={PieChart} title="Belum ada catatan pengeluaran pada periode ini" />
           ) : (
             <div className="space-y-4 pt-1">
               {categorySpendingList.map((item, idx) => {
@@ -528,18 +497,18 @@ export default function InsightsPage() {
                     transition={{ delay: idx * 0.03 }}
                     className="space-y-1.5"
                   >
-                    <div className="flex items-center justify-between text-xs sm:text-sm">
-                      <div className="flex items-center gap-2 font-semibold text-slate-800 dark:text-slate-200 truncate max-w-[200px] sm:max-w-none">
-                        <span>{item.emoji}</span>
-                        <span>{item.category}</span>
+                    <div className="flex items-center justify-between gap-3 text-sm">
+                      <div className="flex min-w-0 items-center gap-2 text-foreground">
+                        <span aria-hidden="true">{item.emoji}</span>
+                        <span className="truncate">{item.category}</span>
                       </div>
-                      <div className="flex items-center gap-2.5 tabular-nums">
-                        <span className="text-slate-400 text-[11px]">({sharePct}%)</span>
-                        <span className="font-bold text-slate-900 dark:text-slate-100">{formatRupiah(item.amount)}</span>
+                      <div className="flex shrink-0 items-center gap-2.5 tabular-nums">
+                        <span className="text-xs text-muted-foreground">{sharePct}%</span>
+                        <span className="font-semibold text-foreground">{formatRupiah(item.amount)}</span>
                       </div>
                     </div>
                     {/* Visual Bar */}
-                    <div className="w-full h-3 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
+                    <div className="h-2 w-full overflow-hidden rounded-full bg-surface-2">
                       <div
                         className="h-full rounded-full transition-all duration-700"
                         style={{ width: `${widthPct}%`, backgroundColor: item.color }}
@@ -552,71 +521,18 @@ export default function InsightsPage() {
           )}
         </section>
 
-        {/* Evaluasi Aturan 50/30/20 */}
-        <section className="p-5 sm:p-6 rounded-3xl bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 shadow-sm space-y-4">
-          <div className="flex items-center justify-between">
-            <h2 className="text-base font-bold text-slate-900 dark:text-slate-50">
-              Evaluasi Alokasi 50 / 30 / 20
-            </h2>
-            <span className="text-xs text-slate-500 dark:text-slate-400">
-              {allocationPending ? (
-                <Skeleton className="h-4 w-28" />
-              ) : (
-                `Acuan: ${formatRupiah(budget503020.effectiveBaseline)}`
-              )}
-            </span>
-          </div>
-
-          {allocationPending ? (
-            <div
-              className="grid grid-cols-1 sm:grid-cols-3 gap-3"
-              aria-busy="true"
-              aria-label="Memuat evaluasi alokasi"
-            >
-              {[0, 1, 2].map((i) => (
-                <Skeleton key={i} className="h-[126px] rounded-2xl" />
-              ))}
-            </div>
-          ) : (
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-center">
-            {/* Needs */}
-            <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200/80 dark:border-slate-800">
-              <p className="text-xs font-semibold text-slate-500 dark:text-slate-400">Kebutuhan Pokok (Needs)</p>
-              <p className="text-xs text-slate-400 mt-0.5">Target: 50%</p>
-              <p className="text-2xl font-black tabular-nums text-emerald-600 dark:text-emerald-400 mt-1">
-                {ratios.needsPct}%
-              </p>
-              <p className="text-xs tabular-nums font-medium text-slate-600 dark:text-slate-400 mt-1">
-                {formatRupiahCompact(ratios.needsAmount)}
-              </p>
-            </div>
-
-            {/* Wants */}
-            <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200/80 dark:border-slate-800">
-              <p className="text-xs font-semibold text-slate-500 dark:text-slate-400">Gaya Hidup & Keinginan (Wants)</p>
-              <p className="text-xs text-slate-400 mt-0.5">Target: 30%</p>
-              <p className="text-2xl font-black tabular-nums text-amber-600 dark:text-amber-400 mt-1">
-                {ratios.wantsPct}%
-              </p>
-              <p className="text-xs tabular-nums font-medium text-slate-600 dark:text-slate-400 mt-1">
-                {formatRupiahCompact(ratios.wantsAmount)}
-              </p>
-            </div>
-
-            {/* Savings */}
-            <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200/80 dark:border-slate-800">
-              <p className="text-xs font-semibold text-slate-500 dark:text-slate-400">Tabungan & Investasi (Savings)</p>
-              <p className="text-xs text-slate-400 mt-0.5">Target: 20%</p>
-              <p className="text-2xl font-black tabular-nums text-indigo-600 dark:text-indigo-400 mt-1">
-                {ratios.savingsPct}%
-              </p>
-              <p className="text-xs tabular-nums font-medium text-slate-600 dark:text-slate-400 mt-1">
-                {formatRupiahCompact(ratios.savingsAmount)}
-              </p>
-            </div>
-          </div>
-          )}
-        </section>
+        {/* Same card and same numbers as the dashboard */}
+        {allocationPending ? (
+          <MetricCardSkeleton label="Memuat evaluasi alokasi" />
+        ) : (
+          <NeedsWantsSavings
+            allocation={budget503020}
+            daysInMonth={daysInMonth}
+            currentDay={isCurrentMonth ? date.getDate() : daysInMonth}
+            totalBudgetLimit={totalBudgetThisMonth}
+            isPastMonth={!isCurrentMonth}
+          />
+        )}
       </div>
     </RealtimeProvider>
   )

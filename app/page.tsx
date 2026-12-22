@@ -1,12 +1,11 @@
 'use client'
 
-import { useState, useMemo } from 'react'
-import { motion } from 'framer-motion'
+import { useState, useMemo, useRef } from 'react'
+import { useReducedMotion } from 'framer-motion'
 import { RealtimeProvider } from '@/components/dashboard/RealtimeProvider'
 import { DashboardHeader } from '@/components/dashboard/DashboardHeader'
 import { HeroCard } from '@/components/dashboard/HeroCard'
 import { DailyBudgetCard } from '@/components/dashboard/DailyBudgetCard'
-import { MenuGrid } from '@/components/dashboard/MenuGrid'
 import { NeedsWantsSavings } from '@/components/dashboard/NeedsWantsSavings'
 import { UpcomingBillsCard } from '@/components/dashboard/UpcomingBillsCard'
 import { CalendarHeatmap } from '@/components/dashboard/CalendarHeatmap'
@@ -29,11 +28,14 @@ import { useHistoricalMonthlyExpense } from '@/hooks/useHistoricalMonthlyExpense
 import { resolveExpenseBucket, type CategoryBucket } from '@/lib/categoryBuckets'
 import { compute503020, computeFinancialHealthScore, resolveCustomBaseline } from '@/lib/financialEngine'
 import { usePersonalDebtTotal } from '@/hooks/usePersonalDebtTotal'
-import { formatMonthYear } from '@/lib/formatters'
+import { formatDateShort, formatMonthYear } from '@/lib/formatters'
+import { cn } from '@/lib/utils'
 
 export default function DashboardPage() {
   const [date, setDate] = useState(new Date())
   const [selectedDate, setSelectedDate] = useState<string | null>(null)
+  const listRef = useRef<HTMLDivElement>(null)
+  const prefersReducedMotion = useReducedMotion()
   // Bumped whenever data is refreshed manually (e.g. custom 50/30/20 target saved in
   // localStorage) so the derived baseline memo recomputes without a page reload.
   const [baselineTick, setBaselineTick] = useState(0)
@@ -58,7 +60,7 @@ export default function DashboardPage() {
     error: transactionsError,
     refetch: refetchTransactions,
   } = useTransactions({ date, limit: 5000 })
-  const { dailyExpenses } = useDailyExpenses(date)
+  const { dailyExpenses, error: dailyExpensesError, refetch: refetchDailyExpenses } = useDailyExpenses(date)
   const { settings: dailySettings } = useDailyBudgetSettings()
   const { settings: userSettings } = useUserSettings()
   const { bills, payments } = useRecurringBills()
@@ -99,7 +101,7 @@ export default function DashboardPage() {
 
   const metrics = useDashboardMetrics(
     accounts,
-    budgets as any,
+    budgets,
     transactions,
     date,
     assets,
@@ -108,12 +110,6 @@ export default function DashboardPage() {
   const todayExpense = useMemo(() =>
     transactions
       .filter(t => t.transaction_date === todayStr && t.flow_type === 'EXPENSE')
-      .reduce((s, t) => s + t.amount, 0)
-  , [transactions, todayStr])
-
-  const todayIncome = useMemo(() =>
-    transactions
-      .filter(t => t.transaction_date === todayStr && t.flow_type === 'INCOME')
       .reduce((s, t) => s + t.amount, 0)
   , [transactions, todayStr])
 
@@ -146,6 +142,7 @@ export default function DashboardPage() {
   )
 
   const daysInMonth = new Date(date.getFullYear(), date.getMonth() + 1, 0).getDate()
+  const currentDay = isCurrentMonth ? date.getDate() : daysInMonth
   // Cloud-synced custom baseline (falls back to localStorage cache).
   const customBaseline = resolveCustomBaseline(userSettings.custom_baseline)
 
@@ -156,20 +153,13 @@ export default function DashboardPage() {
       wantsTotal,
       metrics.totalBudgetThisMonth,
       metrics.totalIncomeThisMonth,
-      isCurrentMonth ? date.getDate() : daysInMonth,
+      currentDay,
       daysInMonth,
       customBaseline,
       savingsSpentTotal
     )
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [needsTotal, wantsTotal, savingsSpentTotal, metrics.totalBudgetThisMonth, metrics.totalIncomeThisMonth, date, daysInMonth, isCurrentMonth, baselineTick, customBaseline])
-
-  // Budget discipline score (0–100)
-  const budgetDiscipline = useMemo(() =>
-    budget503020.effectiveBaseline > 0
-      ? Math.max(100 - Math.max((metrics.totalExpenseThisMonth / budget503020.effectiveBaseline) * 100 - 100, 0), 0)
-      : 50
-  , [metrics.totalExpenseThisMonth, budget503020.effectiveBaseline])
+  }, [needsTotal, wantsTotal, savingsSpentTotal, metrics.totalBudgetThisMonth, metrics.totalIncomeThisMonth, currentDay, daysInMonth, baselineTick, customBaseline])
 
   // Active Personal Debt
   const personalDebts = usePersonalDebtTotal()
@@ -213,24 +203,40 @@ export default function DashboardPage() {
       : transactions.slice(0, 10)
   , [transactions, selectedDate])
 
+  function handleMonthChange(next: Date) {
+    // A selected day only makes sense inside the month it was picked in.
+    setSelectedDate(null)
+    setDate(next)
+  }
+
+  function handleSelectDate(next: string | null) {
+    setSelectedDate(next)
+    // Stacked layout: bring the list header (with the filter chip) into view.
+    // `nearest` does nothing when it is already visible, e.g. side by side.
+    if (next) {
+      requestAnimationFrame(() =>
+        listRef.current?.scrollIntoView({
+          block: 'nearest',
+          behavior: prefersReducedMotion ? 'auto' : 'smooth',
+        })
+      )
+    }
+  }
+
   function handleRefreshAll() {
     setBaselineTick((t) => t + 1)
     refetchAccounts()
     refetchBudgets()
     refetchTransactions()
+    refetchDailyExpenses()
   }
 
   const isInitialLoading = accountsLoading || budgetsLoading || transactionsLoading
-  const loadError = accountsError || budgetsError || transactionsError
+  const loadError = accountsError || budgetsError || transactionsError || dailyExpensesError
 
   return (
     <RealtimeProvider>
-      <motion.div
-        initial={{ opacity: 0 }}
-        animate={{ opacity: 1 }}
-        transition={{ duration: 0.35 }}
-        className="flex flex-col gap-5 pb-8"
-      >
+      <div className="flex flex-col gap-6">
         <DashboardHeader
           budgets={budgets}
           accounts={accounts}
@@ -239,119 +245,86 @@ export default function DashboardPage() {
           foodDailyLimit={dailySettings.foodDailyLimit}
           // The overbudget alert talks about "bulan ini", so never feed it a past month.
           safeToSpendDaily={isCurrentMonth ? metrics.safeToSpendDaily ?? 0 : 0}
+          month={<MonthPicker date={date} onChange={handleMonthChange} />}
         />
 
-        {/* Month navigation */}
-        <div className="px-5 flex justify-end -mt-2 mb-1">
-          <MonthPicker date={date} onChange={setDate} />
-        </div>
-
-        {loadError && (
-          <div className="px-5">
-            <ErrorBanner message={loadError} onRetry={handleRefreshAll} />
-          </div>
-        )}
+        {loadError && <ErrorBanner message={loadError} onRetry={handleRefreshAll} />}
 
         {isInitialLoading ? (
           <DashboardSkeleton />
         ) : (
-          <div className="px-5 flex flex-col gap-5">
-            {/* Above the fold: daily + monthly status side by side on desktop */}
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-              <div className={`min-w-0 ${isCurrentMonth ? 'lg:col-span-7' : 'lg:col-span-12'}`}>
-                <HeroCard
-                  safeToSpendDaily={metrics.safeToSpendDaily ?? 0}
-                  todayExpense={todayExpense}
-                  todayIncome={todayIncome}
-                  monthExpense={metrics.totalExpenseThisMonth}
-                  monthIncome={metrics.totalIncomeThisMonth}
-                  unpaidBillsThisMonth={metrics.unpaidBillsThisMonth}
-                  totalBudget={metrics.totalBudgetThisMonth}
-                  overBudgetAmount={metrics.overBudgetAmount}
-                  liquidAssets={metrics.liquidAssets}
-                  daysRemaining={metrics.daysRemainingInMonth}
-                  isPastMonth={!isCurrentMonth}
-                  periodLabel={formatMonthYear(date)}
-                />
-              </div>
-
-              {/* Daily Budget Tracker Widget — only meaningful for the current month */}
-              {isCurrentMonth && (
-                <div className="min-w-0 lg:col-span-5">
-                  <DailyBudgetCard
-                    todayFoodExpense={todayFoodExpense}
-                    todayTotalExpense={todayExpense}
-                    safeToSpendDaily={metrics.safeToSpendDaily ?? 0}
-                    hasMonthlyBudget={metrics.totalBudgetThisMonth > 0}
-                  />
-                </div>
-              )}
+          <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+            <div className={cn('min-w-0', isCurrentMonth ? 'lg:col-span-7' : 'lg:col-span-12')}>
+              <HeroCard
+                safeToSpendDaily={metrics.safeToSpendDaily ?? 0}
+                todayExpense={todayExpense}
+                monthExpense={metrics.totalExpenseThisMonth}
+                monthIncome={metrics.totalIncomeThisMonth}
+                unpaidBillsThisMonth={metrics.unpaidBillsThisMonth}
+                totalBudget={metrics.totalBudgetThisMonth}
+                overBudgetAmount={metrics.overBudgetAmount}
+                liquidAssets={metrics.liquidAssets}
+                daysRemaining={metrics.daysRemainingInMonth}
+                isPastMonth={!isCurrentMonth}
+                periodLabel={formatMonthYear(date)}
+              />
             </div>
 
-            <MenuGrid />
-
-            {/* Desktop: left 7 cols (50/30/20 + calendar), right 5 cols (bills + health + recent).
-                Mobile keeps the existing single-column order via `contents` + order-*. */}
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-              <div className="contents lg:col-span-7 lg:flex lg:flex-col lg:gap-5">
-                <div className="order-1 min-w-0">
-                  <NeedsWantsSavings
-                    needsAmount={needsTotal}
-                    wantsAmount={wantsTotal}
-                    savingsAmount={budget503020.savingsAmount}
-                    totalIncome={metrics.totalIncomeThisMonth}
-                    daysInMonth={daysInMonth}
-                    currentDay={isCurrentMonth ? date.getDate() : daysInMonth}
-                    totalBudgetLimit={metrics.totalBudgetThisMonth}
-                    effectiveBaseline={budget503020.effectiveBaseline}
-                    baselineSource={budget503020.baselineSource}
-                    needsPacingStatus={budget503020.needsPacingStatus}
-                    isPastMonth={!isCurrentMonth}
-                    onRefresh={handleRefreshAll}
-                  />
-                </div>
-
-                <div className="order-3 min-w-0">
-                  <CalendarHeatmap
-                    year={date.getFullYear()}
-                    month={date.getMonth() + 1}
-                    dailyExpenses={dailyExpenses}
-                    selectedDate={selectedDate}
-                    onSelectDate={setSelectedDate}
-                  />
-                </div>
+            {/* Daily limits only mean something for the current month */}
+            {isCurrentMonth && (
+              <div className="min-w-0 lg:col-span-5">
+                <DailyBudgetCard
+                  todayFoodExpense={todayFoodExpense}
+                  todayTotalExpense={todayExpense}
+                  safeToSpendDaily={metrics.safeToSpendDaily ?? 0}
+                  overBudgetAmount={metrics.overBudgetAmount}
+                  hasMonthlyBudget={metrics.totalBudgetThisMonth > 0}
+                />
               </div>
+            )}
 
-              <div className="contents lg:col-span-5 lg:flex lg:flex-col lg:gap-5">
-                <div className="order-2 min-w-0">
-                  <UpcomingBillsCard />
-                </div>
+            <div className="min-w-0 lg:col-span-7">
+              <NeedsWantsSavings
+                allocation={budget503020}
+                daysInMonth={daysInMonth}
+                currentDay={currentDay}
+                totalBudgetLimit={metrics.totalBudgetThisMonth}
+                isPastMonth={!isCurrentMonth}
+                onRefresh={handleRefreshAll}
+              />
+            </div>
+            <div className="min-w-0 lg:col-span-5">
+              <UpcomingBillsCard />
+            </div>
 
-                <div className="order-4 min-w-0">
-                  <HealthScore
-                    netWorth={metrics.netWorth}
-                    savingsRate={budget503020.savingsPctOfBaseline}
-                    budgetDiscipline={budgetDiscipline}
-                    liquidAssets={metrics.liquidAssets}
-                    avgMonthlyExpense={hasExpenseHistory ? historicalAvgExpense : budget503020.effectiveBaseline}
-                    compositeScore={healthResult.score}
-                    compositeLabel={healthResult.label}
-                    compositeColor={healthResult.color}
-                    compositeBg={healthResult.bg}
-                    scoreBreakdown={healthResult.breakdown}
-                  />
-                </div>
+            {/* Calendar filters the list right next to it (below it on mobile) */}
+            <div className="min-w-0 self-start lg:col-span-5">
+              <CalendarHeatmap
+                year={date.getFullYear()}
+                month={date.getMonth() + 1}
+                dailyExpenses={dailyExpenses}
+                selectedDate={selectedDate}
+                onSelectDate={handleSelectDate}
+              />
+            </div>
+            <div className="min-w-0 self-start lg:col-span-7">
+              {/* Scroll target: roughly the list header plus its first rows, kept clear of the dock */}
+              <div ref={listRef} className="pointer-events-none absolute h-48 w-px scroll-mb-24" aria-hidden="true" />
+              <RecentTransactions
+                transactions={filteredTransactions}
+                title={selectedDate ? 'Transaksi' : 'Transaksi terbaru'}
+                viewAllHref="/transactions"
+                filterLabel={selectedDate ? formatDateShort(selectedDate) : undefined}
+                onClearFilter={() => setSelectedDate(null)}
+              />
+            </div>
 
-                <div className="order-5 min-w-0">
-                  <RecentTransactions
-                    transactions={filteredTransactions}
-                  />
-                </div>
-              </div>
+            <div className="min-w-0 lg:col-span-12">
+              <HealthScore result={healthResult} />
             </div>
           </div>
         )}
-      </motion.div>
+      </div>
     </RealtimeProvider>
   )
 }

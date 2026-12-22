@@ -1,12 +1,13 @@
 'use client'
 
 import { useState, useEffect } from 'react'
-import { motion } from 'framer-motion'
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { Bell, Volume2 } from 'lucide-react'
+import { AlertTriangle, CircleCheck, Info } from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import { FormDialog } from '@/components/shared/FormDialog'
 import { formatRupiah, getMonthYearKey } from '@/lib/formatters'
 import { BudgetWithSpending, Account, Goal } from '@/types'
 import { isDebtAccountName } from '@/lib/bankThemes'
+import { cn } from '@/lib/utils'
 
 export interface FinancialNotification {
   id: string
@@ -14,7 +15,13 @@ export interface FinancialNotification {
   title: string
   message: string
   timestamp: string
-  icon: string
+}
+
+const TYPE_STYLE = {
+  DANGER: { icon: AlertTriangle, className: 'text-expense' },
+  WARNING: { icon: AlertTriangle, className: 'text-warning' },
+  SUCCESS: { icon: CircleCheck, className: 'text-income' },
+  INFO: { icon: Info, className: 'text-info' },
 }
 
 interface Props {
@@ -80,7 +87,6 @@ export function NotificationModal({
           title: 'Limit Harian Makanan Terlampaui!',
           message: `Pengeluaran makan hari ini ${formatRupiah(todayFoodExpense)}, melewati target ${formatRupiah(foodDailyLimit)}/hari (lebih ${formatRupiah(todayFoodExpense - foodDailyLimit)}).`,
           timestamp: timeStr,
-          icon: '🍔',
         })
       } else if (todayFoodExpense / foodDailyLimit >= 0.8) {
         list.push({
@@ -89,7 +95,6 @@ export function NotificationModal({
           title: 'Mendekati Limit Makan Hari Ini',
           message: `Sudah terpakai ${formatRupiah(todayFoodExpense)} dari limit harian ${formatRupiah(foodDailyLimit)}. Sisa alokasi ${formatRupiah(foodDailyLimit - todayFoodExpense)}.`,
           timestamp: timeStr,
-          icon: '⚠️',
         })
       }
     }
@@ -103,7 +108,6 @@ export function NotificationModal({
           title: `Overbudget: ${b.category}`,
           message: `Pengeluaran sudah mencapai ${formatRupiah(b.spent)} dari pagu ${formatRupiah(b.limit_amount)}. Melebihi pagu sebesar ${formatRupiah(b.spent - b.limit_amount)}.`,
           timestamp: 'Bulan ini',
-          icon: '🚨',
         })
       } else if (b.pct >= 85) {
         list.push({
@@ -112,7 +116,6 @@ export function NotificationModal({
           title: `Mendekati Limit: ${b.category}`,
           message: `Sudah terpakai ${b.pct.toFixed(0)}% (${formatRupiah(b.spent)} dari ${formatRupiah(b.limit_amount)}). Sisa ${formatRupiah(b.remaining)}.`,
           timestamp: 'Bulan ini',
-          icon: '⚠️',
         })
       }
     })
@@ -126,7 +129,6 @@ export function NotificationModal({
         title: 'Anggaran Bulanan Terlampaui',
         message: 'Pengeluaran bulan ini beserta tagihan yang belum dibayar sudah melampaui total pagu anggaran. Disarankan rem pengeluaran non-primer.',
         timestamp: timeStr,
-        icon: '🛑',
       })
     }
 
@@ -142,7 +144,6 @@ export function NotificationModal({
         title: 'Pengingat Tagihan Kartu Kredit',
         message: `Total saldo terutang kartu kredit aktif saat ini: ${formatRupiah(ccTotal)}. Pastikan bayar sebelum tanggal jatuh tempo.`,
         timestamp: timeStr,
-        icon: '💳',
       })
     }
 
@@ -175,90 +176,72 @@ export function NotificationModal({
   const unreadCount = notifications.filter((n) => !readIds.includes(n.id)).length
 
   return (
-    <Dialog open={open} onOpenChange={(v) => !v && onClose()}>
-      <DialogContent className="max-w-sm max-h-[85vh] flex flex-col p-5">
-        <DialogHeader className="flex-shrink-0">
-          <div className="flex items-center justify-between pr-6">
-            <DialogTitle className="flex items-center gap-2 text-slate-900 dark:text-slate-50 font-bold">
-              <Bell className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
-              <span>Notifikasi & Insight</span>
-              {unreadCount > 0 && (
-                <span className="px-1.5 py-0.5 rounded-full bg-emerald-600 dark:bg-emerald-500 text-white dark:text-slate-950 text-[10px] font-extrabold">
-                  {unreadCount}
-                </span>
-              )}
-            </DialogTitle>
-            {unreadCount > 0 && (
-              <button
-                type="button"
-                onClick={handleMarkAllAsRead}
-                className="text-[11px] text-emerald-700 dark:text-emerald-400 hover:underline font-bold"
-              >
-                Tandai dibaca
-              </button>
-            )}
-          </div>
-        </DialogHeader>
-
-        {/* Browser notification prompt */}
-        {browserPermission !== 'granted' && (
-          <div className="p-3 bg-slate-100 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 rounded-2xl flex items-center justify-between gap-3 text-xs text-slate-800 dark:text-slate-200 my-2">
-            <div className="flex items-center gap-2">
-              <Volume2 className="h-4 w-4 text-emerald-600 dark:text-emerald-400 flex-shrink-0" />
-              <span className="text-[11px] font-medium">Aktifkan notifikasi browser</span>
-            </div>
-            <button
-              type="button"
-              onClick={handleRequestPermission}
-              className="px-2.5 py-1 rounded-xl bg-emerald-600 hover:bg-emerald-700 dark:bg-emerald-500 dark:hover:bg-emerald-400 text-white dark:text-slate-950 text-[10px] font-bold shadow-xs flex-shrink-0 transition-colors"
-            >
-              Izinkan
-            </button>
-          </div>
-        )}
-
-        {/* Notifications list */}
-        <div className="flex-1 overflow-y-auto space-y-2.5 pr-1 py-1 scrollbar-hide">
-          {notifications.length === 0 ? (
-            <div className="py-12 text-center space-y-2">
-              <p className="text-3xl">✨</p>
-              <p className="text-sm font-bold text-slate-900 dark:text-slate-100">Semua Terkendali!</p>
-              <p className="text-xs text-slate-500 dark:text-slate-400">Belum ada peringatan finansial hari ini.</p>
-            </div>
-          ) : (
-            notifications.map((n) => {
-              const isRead = readIds.includes(n.id)
-
-              return (
-                <motion.div
-                  key={n.id}
-                  initial={{ opacity: 0, y: 6 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  className={`p-3.5 rounded-2xl border transition-all ${
-                    isRead
-                      ? 'bg-slate-50 dark:bg-slate-900/40 border-slate-200/60 dark:border-slate-800/60 opacity-75'
-                      : 'bg-white dark:bg-slate-900 border-slate-300 dark:border-slate-700 shadow-sm border-l-4 border-l-emerald-600 dark:border-l-emerald-400'
-                  }`}
-                >
-                  <div className="flex items-start gap-3">
-                    <span className="text-xl flex-shrink-0">{n.icon}</span>
-                    <div className="flex-1 min-w-0 space-y-1">
-                      <div className="flex items-center justify-between gap-1">
-                        <p className="text-xs font-bold text-slate-900 dark:text-slate-100 truncate">{n.title}</p>
-                        {!isRead && (
-                          <span className="h-1.5 w-1.5 rounded-full bg-emerald-600 dark:bg-emerald-400 flex-shrink-0" />
-                        )}
-                      </div>
-                      <p className="text-[11px] text-slate-600 dark:text-slate-300 leading-relaxed">{n.message}</p>
-                      <p className="text-[9px] text-slate-400 dark:text-slate-500 pt-0.5">{n.timestamp}</p>
-                    </div>
-                  </div>
-                </motion.div>
-              )
-            })
-          )}
+    <FormDialog
+      open={open}
+      onClose={onClose}
+      title="Notifikasi"
+      description={unreadCount > 0 ? `${unreadCount} belum dibaca` : 'Semua sudah dibaca'}
+    >
+      {browserPermission !== 'granted' && (
+        <div className="flex items-center justify-between gap-3 border-t border-border py-3">
+          <p className="text-sm text-foreground">Aktifkan notifikasi browser</p>
+          <Button
+            type="button"
+            variant="outline"
+            onClick={handleRequestPermission}
+            className="h-9 shrink-0 shadow-none"
+          >
+            Izinkan
+          </Button>
         </div>
-      </DialogContent>
-    </Dialog>
+      )}
+
+      {notifications.length === 0 ? (
+        <div className="border-t border-border py-10 text-center">
+          <p className="text-sm font-semibold text-foreground">Tidak ada peringatan</p>
+          <p className="mt-1 text-sm text-muted-foreground">Belum ada peringatan finansial hari ini.</p>
+        </div>
+      ) : (
+        <ul className="divide-y divide-border border-t border-border">
+          {notifications.map((n) => {
+            const isRead = readIds.includes(n.id)
+            const { icon: Icon, className } = TYPE_STYLE[n.type]
+
+            return (
+              <li key={n.id} className="flex items-start gap-3 py-3.5">
+                <Icon className={cn('mt-0.5 h-4 w-4 shrink-0', className)} aria-hidden="true" />
+                <div className="min-w-0 flex-1">
+                  <p className={cn('text-sm text-foreground', isRead ? 'font-medium' : 'font-semibold')}>
+                    {n.title}
+                    {!isRead && (
+                      <>
+                        <span
+                          className="ml-2 inline-block h-2 w-2 rounded-full bg-primary align-middle"
+                          aria-hidden="true"
+                        />
+                        <span className="sr-only"> (belum dibaca)</span>
+                      </>
+                    )}
+                  </p>
+                  <p className="mt-0.5 text-sm text-muted-foreground">{n.message}</p>
+                  <p className="mt-1 text-xs text-muted-foreground">{n.timestamp}</p>
+                </div>
+              </li>
+            )
+          })}
+        </ul>
+      )}
+
+      {unreadCount > 0 && (
+        <Button
+          type="button"
+          variant="outline"
+          onClick={handleMarkAllAsRead}
+          className="mt-2 h-11 w-full shadow-none"
+        >
+          Tandai semua dibaca
+        </Button>
+      )}
+    </FormDialog>
   )
 }

@@ -8,11 +8,14 @@ import { AccountGroup } from '@/components/wallets/AccountGroup'
 import { useAccounts } from '@/hooks/useAccounts'
 import { useAssets } from '@/hooks/useAssets'
 import { useHistoricalMonthlyExpense } from '@/hooks/useHistoricalMonthlyExpense'
-import { ErrorBanner, WalletsSkeleton } from '@/components/shared/StateFeedback'
+import { PageHeader } from '@/components/shared/PageHeader'
+import { EmptyState, ErrorBanner, WalletsSkeleton } from '@/components/shared/StateFeedback'
+import { Button } from '@/components/ui/button'
 import { ASSET_TYPE_LABELS, ASSET_TYPE_COLORS, ASSET_TYPE_ORDER } from '@/lib/constants'
 import { getBankTheme, type BankTheme } from '@/lib/bankThemes'
-import { formatRupiah, formatRupiahCompact } from '@/lib/formatters'
-import { Plus, Trash2, Pencil, Handshake, AlertCircle } from 'lucide-react'
+import { formatRupiahCompact } from '@/lib/formatters'
+import { cn } from '@/lib/utils'
+import { Landmark, Pencil, Plus, Trash2, Wallet } from 'lucide-react'
 import { AddAssetModal } from '@/components/wallets/AddAssetModal'
 import { EditAssetModal } from '@/components/wallets/EditAssetModal'
 import { AddAccountModal } from '@/components/wallets/AddAccountModal'
@@ -29,16 +32,16 @@ const TABS: { key: Tab; label: string }[] = [
   { key: 'all',    label: 'Semua' },
   { key: 'liquid', label: 'Dompet' },
   { key: 'asset',  label: 'Aset' },
-  { key: 'debt',   label: 'Utang & Kewajiban' },
+  { key: 'debt',   label: 'Utang' },
 ]
 
 /** Wallet sections grouped by instrument type, in display order. */
 const LIQUID_GROUPS: { key: string; title: string; types: BankTheme['type'][] }[] = [
-  { key: 'bank',    title: '🏦 Bank',    types: ['BANK'] },
-  { key: 'ewallet', title: '📱 E-Wallet', types: ['E_WALLET'] },
-  { key: 'cash',    title: '💵 Tunai',    types: ['CASH'] },
-  { key: 'voucher', title: '🎟️ Voucher',  types: ['VOUCHER'] },
-  { key: 'other',   title: '📦 Lainnya',  types: ['OTHER'] },
+  { key: 'bank',    title: 'Bank',     types: ['BANK'] },
+  { key: 'ewallet', title: 'E-wallet', types: ['E_WALLET'] },
+  { key: 'cash',    title: 'Tunai',    types: ['CASH'] },
+  { key: 'voucher', title: 'Voucher',  types: ['VOUCHER'] },
+  { key: 'other',   title: 'Lainnya',  types: ['OTHER'] },
 ]
 
 const LIQUID_TYPES: BankTheme['type'][] = ['BANK', 'E_WALLET', 'CASH', 'VOUCHER', 'OTHER']
@@ -94,67 +97,67 @@ export default function WalletsPage() {
 
   return (
     <RealtimeProvider>
-      <div className="flex flex-col gap-5 pb-8">
-        {/* Header */}
-        <div className="px-5 pt-8 pb-2 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <h1 className="text-slate-900 dark:text-slate-50 text-xl sm:text-2xl font-black tracking-tight">Dompet &amp; Aset</h1>
-            <p className="text-slate-500 dark:text-slate-400 text-xs sm:text-sm mt-1">Gambaran lengkap kekayaan finansialmu</p>
-          </div>
-          <div className="flex items-center gap-2 flex-shrink-0">
-            <button
-              onClick={() => setAddAccountOpen(true)}
-              className="flex items-center gap-1.5 px-3 py-2 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow-md transition-all active:scale-95 whitespace-nowrap"
-            >
-              <Plus className="h-4 w-4" strokeWidth={2.5} />
-              <span>Rekening Baru</span>
-            </button>
-            <button
-              onClick={() => setAssetModalOpen(true)}
-              className="flex items-center gap-1.5 px-3 py-2 rounded-2xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700/60 text-slate-700 dark:text-slate-200 text-xs font-bold shadow-sm transition-all active:scale-95 whitespace-nowrap"
-            >
-              <Plus className="h-4 w-4" strokeWidth={2.5} />
-              <span>Aset Baru</span>
-            </button>
-          </div>
-        </div>
+      <div className="flex flex-col gap-6">
+        <PageHeader
+          title="Dompet"
+          description="Rekening, aset, dan utang dalam satu tempat"
+          actions={
+            <>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setAssetModalOpen(true)}
+                className="h-11 rounded-lg shadow-none md:h-10"
+              >
+                <Plus className="h-4 w-4" aria-hidden="true" />
+                Aset
+              </Button>
+              <Button
+                type="button"
+                onClick={() => setAddAccountOpen(true)}
+                className="h-11 rounded-lg shadow-none md:h-10"
+              >
+                <Plus className="h-4 w-4" aria-hidden="true" />
+                Rekening baru
+              </Button>
+            </>
+          }
+        />
 
         {(accError || assetsError) && (
-          <div className="px-5">
-            <ErrorBanner
-              message={accError || assetsError || 'Terjadi kesalahan saat memuat data.'}
-              onRetry={() => {
-                refetchAccounts()
-                refetchAssets()
-              }}
-            />
-          </div>
+          <ErrorBanner
+            message={accError || assetsError || 'Terjadi kesalahan saat memuat data.'}
+            onRetry={() => {
+              refetchAccounts()
+              refetchAssets()
+            }}
+          />
         )}
 
         {pageLoading ? (
           <WalletsSkeleton />
         ) : (
-          <>
-            {/* Hero */}
-            <NetWorthHero
-              accounts={accounts}
-              assets={assets}
-              avgMonthlyExpense={hasExpenseHistory ? historicalAvgExpense : null}
-            />
-          </>
+          <NetWorthHero
+            accounts={accounts}
+            assets={assets}
+            avgMonthlyExpense={hasExpenseHistory ? historicalAvgExpense : null}
+          />
         )}
 
-        {/* Tab chips */}
-        <div className="px-5 flex gap-2 overflow-x-auto scrollbar-hide">
+        {/* Filter chips. The negative margin lets the row scroll to the screen edge. */}
+        <div className="scrollbar-hide -mx-4 flex gap-2 overflow-x-auto px-4 py-1 md:mx-0 md:px-1">
           {TABS.map(t => (
             <button
               key={t.key}
+              type="button"
               onClick={() => setTab(t.key)}
-              className={`px-4 py-2 rounded-full text-xs font-bold uppercase tracking-wider whitespace-nowrap transition-all flex-shrink-0 ${
+              aria-pressed={tab === t.key}
+              className={cn(
+                'h-11 shrink-0 whitespace-nowrap rounded-lg border px-4 text-sm font-medium transition-colors md:h-9',
                 tab === t.key
-                  ? 'bg-emerald-600 text-white dark:bg-emerald-500 dark:text-slate-950 shadow-sm'
-                  : 'bg-white dark:bg-slate-900/80 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700'
-              }`}
+                  ? 'border-primary bg-primary text-primary-foreground'
+                  : 'border-border bg-card text-muted-foreground hover:bg-surface-2 hover:text-foreground'
+              )}
             >
               {t.label}
             </button>
@@ -162,7 +165,7 @@ export default function WalletsPage() {
         </div>
 
         {/* Account groups */}
-        <div className="px-5 flex flex-col gap-4">
+        <div className="flex flex-col gap-4">
           {!pageLoading && (tab === 'all' || tab === 'liquid') && (liquidAccounts.length > 0 || !accError) && (
             liquidAccounts.length > 0 ? (
               LIQUID_GROUPS.map((group) => (
@@ -175,20 +178,22 @@ export default function WalletsPage() {
                 />
               ))
             ) : (
-              <div className="bg-white dark:bg-[#111827] rounded-3xl border border-dashed border-slate-300 dark:border-slate-700 p-8 text-center shadow-sm dark:shadow-none">
-                <p className="text-4xl mb-3">👛</p>
-                <p className="text-slate-700 dark:text-slate-300 text-sm font-bold">Belum ada rekening atau dompet.</p>
-                <p className="text-slate-500 dark:text-slate-400 text-xs mt-1 mb-4">
-                  Tambahkan dompet pertama supaya kamu bisa mencatat transaksi dan memantau saldo.
-                </p>
-                <button
-                  onClick={() => setAddAccountOpen(true)}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white dark:bg-emerald-500 dark:hover:bg-emerald-600 dark:text-slate-950 text-xs font-bold shadow transition-all"
-                >
-                  <Plus className="h-4 w-4" />
-                  Tambah Rekening Pertama
-                </button>
-              </div>
+              <EmptyState
+                className="rounded-xl border border-border bg-card"
+                icon={Wallet}
+                title="Belum ada rekening atau dompet"
+                description="Tambahkan dompet pertama supaya kamu bisa mencatat transaksi dan memantau saldo."
+                action={
+                  <Button
+                    type="button"
+                    onClick={() => setAddAccountOpen(true)}
+                    className="h-11 rounded-lg shadow-none"
+                  >
+                    <Plus className="h-4 w-4" aria-hidden="true" />
+                    Tambah rekening pertama
+                  </Button>
+                }
+              />
             )
           )}
 
@@ -198,7 +203,7 @@ export default function WalletsPage() {
               <PersonalLiabilitiesCard accounts={accounts} onRefreshAccounts={refetchAccounts} />
 
               <AccountGroup
-                title="💳 Kartu Kredit & PayLater"
+                title="Kartu kredit & paylater"
                 accounts={accounts}
                 types={DEBT_TYPES}
                 onSelectAccount={setEditingAccount}
@@ -209,7 +214,7 @@ export default function WalletsPage() {
           {/* Investment wallet accounts (RDN) live under Aset */}
           {!pageLoading && (tab === 'all' || tab === 'asset') && (
             <AccountGroup
-              title="📈 Investasi (RDN)"
+              title="Investasi (RDN)"
               accounts={accounts}
               types={INVESTMENT_TYPES}
               onSelectAccount={setEditingAccount}
@@ -220,71 +225,82 @@ export default function WalletsPage() {
           {!pageLoading && (tab === 'all' || tab === 'asset') && orderedAssetTypes.map((type) => {
             const items = assetsByType[type]
             return (
-            <div key={type} className="bg-white dark:bg-[#111827] rounded-3xl border border-slate-200 dark:border-slate-800 shadow-sm dark:shadow-none overflow-hidden">
-              <div className="px-5 py-4 border-b border-slate-100 dark:border-slate-800/80 flex items-center justify-between">
+            <section key={type} className="overflow-hidden rounded-xl border border-border bg-card">
+              <div className="flex items-center justify-between gap-3 border-b border-border px-4 py-4 md:px-5">
                 <div className="flex items-center gap-2">
-                  <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: ASSET_TYPE_COLORS[type] }} />
-                  <h3 className="text-slate-900 dark:text-slate-100 font-bold text-sm">{ASSET_TYPE_LABELS[type] ?? type}</h3>
+                  <span
+                    aria-hidden="true"
+                    className="h-2.5 w-2.5 rounded-full"
+                    style={{ backgroundColor: ASSET_TYPE_COLORS[type] }}
+                  />
+                  <h2 className="text-base font-semibold text-foreground">{ASSET_TYPE_LABELS[type] ?? type}</h2>
                 </div>
-                <span className="text-xs text-slate-500 dark:text-slate-400 font-semibold">{items.length} Aset</span>
+                <span className="text-sm text-muted-foreground">{items.length} aset</span>
               </div>
-              <div className="px-5 divide-y divide-slate-100 dark:divide-slate-800/60">
+              <div className="divide-y divide-border px-4 md:px-5">
                 {items.map((a, i) => (
                   <motion.div
                     key={a.id}
                     initial={{ opacity: 0, x: -8 }}
                     animate={{ opacity: 1, x: 0 }}
                     transition={{ delay: i * 0.05 }}
-                    className="flex items-center justify-between py-3.5 group"
+                    className="flex items-center justify-between gap-3 py-2"
                   >
-                    <div>
+                    <div className="min-w-0">
                       <div className="flex items-center gap-2">
-                        <p className="text-slate-900 dark:text-slate-100 text-sm font-semibold">{a.asset_name}</p>
+                        <p className="text-sm font-medium text-foreground">{a.asset_name}</p>
                         {a.status && a.status !== 'AKTIF' && (
-                          <span className="text-[10px] font-bold px-1.5 py-0.2 rounded-md bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/30">
-                            {a.status}
-                          </span>
+                          <span className="shrink-0 text-xs font-medium text-warning">{a.status}</span>
                         )}
                       </div>
-                      {a.notes && <p className="text-slate-500 dark:text-slate-400 text-xs mt-0.5">{a.notes}</p>}
+                      {a.notes && <p className="mt-0.5 text-xs text-muted-foreground">{a.notes}</p>}
                     </div>
-                    <div className="flex items-center gap-2 sm:gap-3">
-                      <p className="text-slate-900 dark:text-slate-100 font-bold tabular-nums text-sm">{formatRupiahCompact(a.value)}</p>
+                    <div className="flex shrink-0 items-center">
+                      <p className="mr-2 text-sm font-semibold tabular-nums text-foreground">{formatRupiahCompact(a.value)}</p>
                       <button
+                        type="button"
                         onClick={() => setEditingAsset(a)}
-                        className="text-slate-400 hover:text-emerald-600 dark:hover:text-emerald-400 transition-colors p-1"
+                        className="flex h-11 w-11 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-surface-2 hover:text-foreground md:h-9 md:w-9"
                         title="Edit aset"
+                        aria-label={`Edit aset ${a.asset_name}`}
                       >
-                        <Pencil className="h-3.5 w-3.5" />
+                        <Pencil className="h-4 w-4" aria-hidden="true" />
                       </button>
                       <button
+                        type="button"
                         onClick={() => handleDeleteAsset(a.id, a.asset_name)}
-                        className="text-slate-400 hover:text-rose-500 dark:text-slate-500 dark:hover:text-rose-400 transition-colors p-1"
+                        className="flex h-11 w-11 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-expense/10 hover:text-expense md:h-9 md:w-9"
                         title="Hapus aset"
+                        aria-label={`Hapus aset ${a.asset_name}`}
                       >
-                        <Trash2 className="h-3.5 w-3.5" />
+                        <Trash2 className="h-4 w-4" aria-hidden="true" />
                       </button>
                     </div>
                   </motion.div>
                 ))}
               </div>
-            </div>
+            </section>
             )
           })}
 
           {!pageLoading && !assetsError && assets.length === 0 && (tab === 'all' || tab === 'asset') && (
-            <div className="bg-white dark:bg-[#111827] rounded-3xl border border-dashed border-slate-300 dark:border-slate-700 p-8 text-center shadow-sm dark:shadow-none">
-              <p className="text-4xl mb-3">🏦</p>
-              <p className="text-slate-700 dark:text-slate-300 text-sm font-medium">Belum ada data aset.</p>
-              <p className="text-slate-500 dark:text-slate-400 text-xs mt-1 mb-4">Catat investasi, properti, tabungan emas, dll.</p>
-              <button
-                onClick={() => setAssetModalOpen(true)}
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white dark:bg-emerald-500 dark:hover:bg-emerald-600 dark:text-slate-950 text-xs font-bold shadow transition-all"
-              >
-                <Plus className="h-4 w-4" />
-                Tambah Aset Pertama
-              </button>
-            </div>
+            <EmptyState
+              className="rounded-xl border border-border bg-card"
+              icon={Landmark}
+              title="Belum ada data aset"
+              description="Catat investasi, properti, tabungan emas, dan lainnya."
+              action={
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => setAssetModalOpen(true)}
+                  className="h-11 rounded-lg shadow-none"
+                >
+                  <Plus className="h-4 w-4" aria-hidden="true" />
+                  Tambah aset pertama
+                </Button>
+              }
+            />
           )}
         </div>
       </div>

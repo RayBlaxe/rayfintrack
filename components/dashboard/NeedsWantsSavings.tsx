@@ -1,215 +1,161 @@
 'use client'
 
 import { useState } from 'react'
-import { motion } from 'framer-motion'
-import { Sparkles, CheckCircle2, AlertTriangle } from 'lucide-react'
-import { formatRupiahCompact, formatRupiah } from '@/lib/formatters'
+import { formatRupiah, formatRupiahCompact } from '@/lib/formatters'
+import type { Budget503020Result } from '@/lib/financialEngine'
+import { Meter } from '@/components/shared/Meter'
 import { NeedsWantsSavingsModal } from '@/components/dashboard/NeedsWantsSavingsModal'
+import { cn } from '@/lib/utils'
 
 interface Props {
-  needsAmount: number
-  wantsAmount: number
-  savingsAmount: number
-  totalIncome: number
+  /** Output of compute503020 — this component never derives ratios itself. */
+  allocation: Budget503020Result
   daysInMonth: number
   currentDay: number
-  totalBudgetLimit?: number
-  effectiveBaseline?: number
-  baselineSource?: 'USER_TARGET' | 'BUDGET_SUM' | 'REALIZED_INCOME' | 'DEFAULT'
-  needsPacingStatus?: 'ON_TRACK' | 'SLIGHTLY_AHEAD' | 'OVERPACING'
+  totalBudgetLimit: number
   /** True when viewing an already-completed month (no pacing / "Hari ke-X"). */
   isPastMonth?: boolean
   onRefresh?: () => void
 }
 
-interface BarItemProps {
+const SOURCE_LABEL: Record<Budget503020Result['baselineSource'], string> = {
+  USER_TARGET: 'target custom',
+  BUDGET_SUM: 'total limit anggaran',
+  REALIZED_INCOME: 'pemasukan bulan ini',
+  DEFAULT: 'bawaan, belum diatur',
+}
+
+interface BucketRowProps {
   label: string
-  sublabel: string
   amount: number
-  actual: number   // actual % of baseline
-  target: number   // target %
-  color: string
-  delay: number
-  statusNote?: string
+  pct: number
+  target: number
+  barClassName: string
+  note: string
   isOver?: boolean
 }
 
-function BarItem({ label, sublabel, amount, actual, target, color, delay, statusNote, isOver }: BarItemProps) {
-  const pct = Math.min(Math.max(actual, 0), 100)
-
+function BucketRow({ label, amount, pct, target, barClassName, note, isOver = false }: BucketRowProps) {
   return (
-    <div className="space-y-1.5">
-      <div className="flex items-center justify-between">
-        <div>
-          <span className="text-slate-900 dark:text-slate-100 text-sm font-bold">{label}</span>
-          <span className="text-slate-500 dark:text-slate-400 text-xs ml-2 font-medium">({sublabel})</span>
-        </div>
-        <div className="text-right">
-          <span className={`text-sm font-bold tabular-nums ${isOver ? 'text-rose-600 dark:text-rose-400' : 'text-slate-900 dark:text-slate-100'}`}>
+    <div className="space-y-2">
+      <div className="flex items-baseline justify-between gap-3">
+        <p className="text-sm font-medium text-foreground">{label}</p>
+        <p className="shrink-0 text-sm tabular-nums">
+          <span className={cn('font-semibold', isOver ? 'text-expense' : 'text-foreground')}>
             {formatRupiahCompact(amount)}
-          </span>
-          <span className="text-slate-500 dark:text-slate-400 text-xs ml-1 tabular-nums">({actual.toFixed(0)}%)</span>
-        </div>
+          </span>{' '}
+          <span className="text-muted-foreground">{pct.toFixed(0)}%</span>
+        </p>
       </div>
-
-      <div className="h-2.5 w-full bg-slate-200 dark:bg-slate-800 rounded-full overflow-hidden">
-        <motion.div
-          initial={{ width: 0 }}
-          animate={{ width: `${pct}%` }}
-          transition={{ delay, duration: 0.6, ease: 'easeOut' }}
-          className="h-full rounded-full"
-          style={{ backgroundColor: color }}
-        />
-      </div>
-
-      <div className="flex justify-between items-center text-[11px] font-medium text-slate-500 dark:text-slate-400">
-        <span>Target: {target}%</span>
-        {statusNote && (
-          <span className={isOver ? 'text-rose-600 dark:text-rose-400 font-semibold flex items-center gap-1' : 'text-emerald-600 dark:text-emerald-400 font-semibold flex items-center gap-1'}>
-            {statusNote}
-          </span>
-        )}
+      <Meter value={pct} label={label} className={isOver ? 'bg-expense' : barClassName} />
+      <div className="flex justify-between gap-3 text-xs text-muted-foreground">
+        <span>Target {target}%</span>
+        <span className={cn('text-right', isOver && 'font-medium text-expense')}>{note}</span>
       </div>
     </div>
   )
 }
 
+/** The 50/30/20 card, shared by Dashboard and Insights. */
 export function NeedsWantsSavings({
-  needsAmount,
-  wantsAmount,
-  savingsAmount,
-  totalIncome,
+  allocation,
   daysInMonth,
   currentDay,
-  totalBudgetLimit = 0,
-  effectiveBaseline: propBaseline,
-  baselineSource = 'BUDGET_SUM',
-  needsPacingStatus = 'ON_TRACK',
+  totalBudgetLimit,
   isPastMonth = false,
   onRefresh,
 }: Props) {
   const [showModal, setShowModal] = useState(false)
 
-  // Determine baseline: priority propBaseline -> totalBudgetLimit -> totalIncome -> 5.000.000
-  const baseline = propBaseline && propBaseline > 0
-    ? propBaseline
-    : (totalBudgetLimit > 0 ? totalBudgetLimit : (totalIncome > 0 ? totalIncome : 5000000))
+  const {
+    effectiveBaseline,
+    baselineSource,
+    needsPctOfBaseline: needsPct,
+    wantsPctOfBaseline: wantsPct,
+    savingsPctOfBaseline: savingsPct,
+    needsPacingStatus,
+  } = allocation
 
-  const needsPct = (needsAmount / baseline) * 100
-  const wantsPct = (wantsAmount / baseline) * 100
-  const savingsPct = (savingsAmount / baseline) * 100
-
-  // Pacing notes
   const needsIsOver = needsPct > 50
-  let needsNote = ''
-  if (needsIsOver) {
-    needsNote = `${(needsPct - 50).toFixed(0)}% di atas batas alokasi`
-  } else if (needsPacingStatus === 'ON_TRACK') {
-    needsNote = isPastMonth ? 'Aman · dalam batas alokasi bulanan' : `Aman · Hari ke-${currentDay}`
-  } else {
-    needsNote = isPastMonth ? 'Mendekati batas alokasi' : 'Mendekati batas alokasi bulanan'
-  }
+  const needsNote = needsIsOver
+    ? `${(needsPct - 50).toFixed(0)}% di atas batas alokasi`
+    : needsPacingStatus !== 'ON_TRACK'
+    ? 'Mendekati batas alokasi'
+    : 'Aman'
 
   const wantsIsOver = wantsPct > 30
-  const wantsNote = wantsIsOver
-    ? `${(wantsPct - 30).toFixed(0)}% di atas target`
-    : `Terkendali (${wantsPct.toFixed(0)}% / 30%)`
+  const wantsNote = wantsIsOver ? `${(wantsPct - 30).toFixed(0)}% di atas target` : 'Terkendali'
 
-  const savingsIsSurplus = savingsPct > 100
-  const savingsNote = savingsIsSurplus
-    ? 'Termasuk surplus pemasukan di atas acuan'
-    : savingsPct >= 20
-    ? 'Optimal'
-    : `Tersedia: ${formatRupiahCompact(savingsAmount)}`
-
-  const sourceLabel = baselineSource === 'USER_TARGET'
-    ? 'Target Custom'
-    : baselineSource === 'BUDGET_SUM'
-    ? 'Total Limit Anggaran'
-    : baselineSource === 'REALIZED_INCOME'
-    ? 'Pemasukan Terkini'
-    : 'Belum diatur (default)'
+  const savingsNote =
+    savingsPct > 100
+      ? 'Termasuk surplus pemasukan di atas acuan'
+      : savingsPct >= 20
+      ? 'Optimal'
+      : 'Di bawah target'
 
   return (
-    <>
-      <div className="bg-white dark:bg-[#111827] rounded-3xl p-5 border border-slate-200 dark:border-slate-800 shadow-sm transition-colors">
-        <div className="flex items-center justify-between mb-4">
-          <div>
-            <div className="flex items-center gap-1.5">
-              <h2 className="text-slate-900 dark:text-slate-50 font-bold text-sm tracking-tight">Aturan 50 / 30 / 20</h2>
-              <span className="text-[10px] font-semibold text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/60 px-1.5 py-0.5 rounded-md">
-                {isPastMonth ? 'Bulan Penuh' : 'Pacing Aktif'}
-              </span>
-            </div>
-            <p className="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5">
-              Alokasi terhadap kapasitas bulanan: <strong className="text-slate-700 dark:text-slate-300">{formatRupiahCompact(baseline)}</strong>
-            </p>
-          </div>
+    <section
+      aria-labelledby="allocation-title"
+      className="h-full rounded-xl border border-border bg-card p-4 md:p-5"
+    >
+      <div className="mb-5 flex items-baseline justify-between gap-3">
+        <h2 id="allocation-title" className="text-base font-semibold text-foreground">
+          Alokasi 50/30/20
+        </h2>
+        <p className="shrink-0 text-xs tabular-nums text-muted-foreground">
+          {isPastMonth ? 'Bulan penuh' : `Hari ${currentDay} dari ${daysInMonth}`}
+        </p>
+      </div>
 
-          <div className="flex items-center gap-2">
-            <span className="text-slate-600 dark:text-slate-400 text-xs font-semibold bg-slate-100 dark:bg-slate-800 px-2.5 py-1 rounded-xl border border-slate-200 dark:border-slate-700">
-              {isPastMonth ? 'Bulan penuh' : `Hari ${currentDay} / ${daysInMonth}`}
-            </span>
-          </div>
-        </div>
+      <div className="space-y-5">
+        <BucketRow
+          label="Kebutuhan pokok"
+          amount={allocation.needsAmount}
+          pct={needsPct}
+          target={50}
+          barClassName="bg-primary"
+          note={needsNote}
+          isOver={needsIsOver}
+        />
+        <BucketRow
+          label="Keinginan & gaya hidup"
+          amount={allocation.wantsAmount}
+          pct={wantsPct}
+          target={30}
+          barClassName="bg-warning"
+          note={wantsNote}
+          isOver={wantsIsOver}
+        />
+        <BucketRow
+          label="Tabungan & investasi"
+          amount={allocation.savingsAmount}
+          pct={savingsPct}
+          target={20}
+          barClassName="bg-info"
+          note={savingsNote}
+        />
+      </div>
 
-        <div className="space-y-4">
-          <BarItem
-            label="Kebutuhan Pokok"
-            sublabel="Needs"
-            amount={needsAmount}
-            actual={needsPct}
-            target={50}
-            color="#10B981"
-            delay={0.15}
-            statusNote={needsNote}
-            isOver={needsIsOver}
-          />
-          <BarItem
-            label="Keinginan & Lifestyle"
-            sublabel="Wants"
-            amount={wantsAmount}
-            actual={wantsPct}
-            target={30}
-            color="#F59E0B"
-            delay={0.25}
-            statusNote={wantsNote}
-            isOver={wantsIsOver}
-          />
-          <BarItem
-            label="Tabungan & Investasi"
-            sublabel="Savings"
-            amount={savingsAmount}
-            actual={savingsPct}
-            target={20}
-            color="#3B82F6"
-            delay={0.35}
-            statusNote={savingsNote}
-            isOver={false}
-          />
-        </div>
-
-        {/* Informative Footer explaining baseline */}
-        <div className="mt-4 pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400">
-          <span>Acuan: <strong className="text-slate-700 dark:text-slate-300">{sourceLabel}</strong> ({formatRupiah(baseline)})</span>
-          <button
-            onClick={() => setShowModal(true)}
-            className="text-emerald-600 dark:text-emerald-400 font-semibold hover:underline"
-          >
-            Ubah Acuan &rarr;
-          </button>
-        </div>
+      <div className="mt-5 flex items-center justify-between gap-3 border-t border-border pt-3 text-xs text-muted-foreground">
+        <p className="tabular-nums">
+          Acuan {formatRupiah(effectiveBaseline)} ({SOURCE_LABEL[baselineSource]})
+        </p>
+        <button
+          type="button"
+          onClick={() => setShowModal(true)}
+          className="-my-2 shrink-0 rounded-lg py-3 text-sm font-semibold text-primary hover:underline"
+        >
+          Ubah acuan
+        </button>
       </div>
 
       <NeedsWantsSavingsModal
         open={showModal}
         onClose={() => setShowModal(false)}
-        currentBaseline={baseline}
+        currentBaseline={effectiveBaseline}
         totalBudgetLimit={totalBudgetLimit}
-        onSaved={() => {
-          onRefresh?.()
-        }}
+        onSaved={() => onRefresh?.()}
       />
-    </>
+    </section>
   )
 }

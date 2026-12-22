@@ -1,27 +1,35 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { usePathname, useRouter } from 'next/navigation'
-import { FloatingDock } from './FloatingDock'
+import { MobileDock } from './MobileDock'
 import { Sidebar } from './Sidebar'
 import { AuthProvider } from '@/context/AuthContext'
+import { QuickAddProvider } from '@/context/QuickAddContext'
+import { InstallPromptBanner } from '@/components/pwa/InstallPromptBanner'
 import { AddTransactionModal } from '@/components/transactions/AddTransactionModal'
+import { cn } from '@/lib/utils'
 
 interface Props {
   children: React.ReactNode
 }
+
+/** Forms, settings and the chat read better in a narrow column. */
+const NARROW_ROUTES = ['/profile', '/settings', '/scanner', '/advisor']
+
+/** Horizontal page gutter: 16px on mobile, 20px from md. Pages never add their own. */
+const GUTTER = 'px-4 md:px-5'
 
 function AppShellContent({ children }: Props) {
   const pathname = usePathname()
   const router = useRouter()
   const isAuthPage = pathname === '/login' || pathname === '/register'
   const isAdvisorPage = pathname === '/advisor'
-  const isDashboardPage = pathname === '/'
-  // Advisor keeps the desktop sidebar like every other page; only the mobile
-  // floating dock is hidden there so it never overlaps the chat composer.
-  const showNav = !isAuthPage
-  const showFloatingDock = showNav && !isAdvisorPage
+  const isNarrow = NARROW_ROUTES.some(
+    (route) => pathname === route || pathname.startsWith(`${route}/`)
+  )
   const [addOpen, setAddOpen] = useState(false)
+  const openQuickAdd = useCallback(() => setAddOpen(true), [])
 
   // 1-Tap quick entry: PWA shortcut `/?action=add` opens the modal once, then
   // strips the query param so a refresh does not reopen it.
@@ -54,7 +62,7 @@ function AppShellContent({ children }: Props) {
       }
       if (
         document.querySelector(
-          '[role="dialog"], [aria-modal="true"], .fixed.inset-0.z-50'
+          '[role="dialog"], [role="alertdialog"], [aria-modal="true"], .fixed.inset-0.z-50'
         )
       ) {
         return
@@ -66,48 +74,57 @@ function AppShellContent({ children }: Props) {
     return () => window.removeEventListener('keydown', handleKeyDown)
   }, [isAuthPage])
 
-  return (
-    <div className="min-h-dvh w-full bg-slate-50 dark:bg-[#090D16] text-slate-900 dark:text-slate-50 flex transition-colors">
-      {/* Desktop sidebar (lg+ only) */}
-      {showNav && <Sidebar onAddTransaction={() => setAddOpen(true)} />}
-
-      <div className={showNav ? 'flex-1 min-w-0 lg:pl-56' : 'flex-1 min-w-0'}>
-        {/* Responsive Fluid Container: 100% width on mobile, centered max-w on tablet/desktop.
-            The dashboard is wider on desktop so the 2-column grid has room to breathe. */}
-        <div
-          className={`relative mx-auto w-full max-w-full md:max-w-2xl min-h-dvh bg-slate-50 dark:bg-[#090D16] md:border-x border-slate-200/70 dark:border-slate-800/60 transition-colors ${
-            isDashboardPage ? 'lg:max-w-6xl xl:max-w-7xl' : 'lg:max-w-4xl'
-          }`}
-        >
-          {/* Main content: full viewport lock on /advisor, bottom-padded on standard pages */}
-          <main
-            className={
-              isAuthPage
-                ? ''
-                : isAdvisorPage
-                ? 'h-[100dvh] overflow-hidden'
-                : 'pb-36 lg:pb-12 pt-[env(safe-area-inset-top)]'
-            }
-          >
-            {children}
-          </main>
-          {/* Floating dock: mobile & tablet only; the Sidebar replaces it on lg+ */}
-          {showFloatingDock && <FloatingDock onQuickAdd={() => setAddOpen(true)} />}
+  if (isAuthPage) {
+    return (
+      <div className="min-h-dvh bg-background text-foreground">
+        <div className={GUTTER}>
+          <InstallPromptBanner />
         </div>
+        <main>{children}</main>
       </div>
+    )
+  }
 
-      {showNav && (
+  return (
+    <QuickAddProvider value={openQuickAdd}>
+      <div className="min-h-dvh bg-background text-foreground">
+        <Sidebar onAddTransaction={openQuickAdd} />
+
+        <div className="lg:pl-56">
+          <div
+            className={cn(
+              'mx-auto w-full',
+              isNarrow ? 'max-w-3xl' : 'max-w-6xl',
+              // The chat fills the viewport and scrolls internally.
+              isAdvisorPage && 'flex h-dvh flex-col overflow-hidden'
+            )}
+          >
+            <div className={cn(GUTTER, 'shrink-0')}>
+              <InstallPromptBanner />
+            </div>
+            <main
+              className={
+                isAdvisorPage
+                  ? 'min-h-0 flex-1'
+                  : cn(
+                      GUTTER,
+                      // Bottom space clears the 64px dock below lg.
+                      'pb-[calc(6rem+env(safe-area-inset-bottom))] pt-[calc(1.25rem+env(safe-area-inset-top))] lg:pb-12 lg:pt-8'
+                    )
+              }
+            >
+              {children}
+            </main>
+          </div>
+        </div>
+
+        {/* Hidden on the advisor so it never covers the chat composer; the chat
+            header has its own back link there. */}
+        {!isAdvisorPage && <MobileDock onQuickAdd={openQuickAdd} />}
+
         <AddTransactionModal open={addOpen} onClose={() => setAddOpen(false)} />
-      )}
-
-      {/* Desktop ambient bg */}
-      <div
-        className="fixed inset-0 -z-10 hidden md:block pointer-events-none"
-        style={{
-          background: 'radial-gradient(ellipse at 50% 0%, rgba(16, 185, 129, 0.12) 0%, transparent 65%)',
-        }}
-      />
-    </div>
+      </div>
+    </QuickAddProvider>
   )
 }
 

@@ -2,8 +2,8 @@
 
 import { useState, useRef, useEffect } from 'react'
 import Link from 'next/link'
-import { motion, AnimatePresence } from 'framer-motion'
-import { Send, Loader2, Bot, User, Trash2, Cloud, ArrowLeft } from 'lucide-react'
+import { ArrowLeft, Bot, Loader2, Send, Trash2, User } from 'lucide-react'
+import { ConfirmDialog } from '@/components/shared/ConfirmDialog'
 import { ChatMessage, TransactionDraft } from '@/types'
 import { TransactionDraftCard } from './TransactionDraftCard'
 import { cn } from '@/lib/utils'
@@ -367,43 +367,27 @@ export function AdvisorChat() {
   }
 
   return (
-    <div className="relative flex flex-col flex-1 min-h-0 w-full bg-white dark:bg-[#111827] sm:rounded-3xl sm:border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
-      {/* Unified chat header (replaces the old page + card double header) */}
-      <div className="px-4 sm:px-5 py-3 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2 flex-shrink-0 bg-slate-50/70 dark:bg-slate-900/30">
-        <div className="flex items-center gap-2.5 min-w-0">
-          <Link
-            href="/"
-            className="p-2 -ml-1 rounded-xl text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800/60 transition-colors lg:hidden"
-            title="Kembali ke Dashboard"
-            aria-label="Kembali ke Dashboard"
-          >
-            <ArrowLeft className="h-5 w-5" />
-          </Link>
-          <div className="h-9 w-9 rounded-2xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 flex items-center justify-center shrink-0">
-            <Bot className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
-          </div>
-          <div className="min-w-0">
-            <h1 className="text-sm sm:text-base font-bold text-slate-900 dark:text-slate-50 leading-tight flex items-center gap-1.5">
-              <span className="truncate">RayFin AI Advisor</span>
-              <span className="inline-flex items-center gap-1 text-[10px] font-normal px-2 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800/40 shrink-0">
-                <Cloud className="h-2.5 w-2.5" />
-                <span className="hidden sm:inline">Cloud Sync</span>
-              </span>
-            </h1>
-            <div className="flex items-center gap-1.5 mt-0.5">
-              <span className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse flex-shrink-0" />
-              <span className="text-slate-500 dark:text-slate-400 text-[11px] truncate">
-                Online · Data real-time · Tersinkron per-akun
-              </span>
-            </div>
-          </div>
+    <div className="flex min-h-0 w-full flex-1 flex-col overflow-hidden border-border bg-card sm:rounded-xl sm:border">
+      <div className="flex shrink-0 items-center justify-between gap-2 border-b border-border px-4 py-2 md:px-5">
+        {/* The dock is hidden on this page, so below lg this is the way out */}
+        <Link
+          href="/"
+          aria-label="Kembali ke Dashboard"
+          className="-ml-2 flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-surface-2 hover:text-foreground lg:hidden"
+        >
+          <ArrowLeft className="h-5 w-5" aria-hidden="true" />
+        </Link>
+        <div className="min-w-0 flex-1">
+          <h1 className="truncate text-xl font-semibold tracking-tight text-foreground md:text-2xl">Advisor</h1>
+          <p className="truncate text-xs text-muted-foreground">Riwayat chat tersinkron ke akunmu</p>
         </div>
 
         <button
+          type="button"
           onClick={() => setConfirmReset(true)}
           title="Hapus riwayat chat"
           aria-label="Hapus riwayat chat"
-          className="p-2 text-slate-400 hover:text-rose-500 dark:hover:text-rose-400 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-expense/10 hover:text-expense"
         >
           <Trash2 className="h-4 w-4" />
         </button>
@@ -421,10 +405,10 @@ export function AdvisorChat() {
           >
             <div
               className={cn(
-                'h-7 w-7 rounded-full flex items-center justify-center shrink-0 mt-0.5',
+                'mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full',
                 msg.role === 'user'
-                  ? 'bg-emerald-600 text-white'
-                  : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
+                  ? 'bg-primary text-primary-foreground'
+                  : 'bg-surface-2 text-muted-foreground'
               )}
             >
               {msg.role === 'user' ? <User className="h-3.5 w-3.5" /> : <Bot className="h-3.5 w-3.5" />}
@@ -433,10 +417,10 @@ export function AdvisorChat() {
             <div className="space-y-2">
               <div
                 className={cn(
-                  'rounded-2xl px-4 py-2.5 text-xs sm:text-sm leading-relaxed whitespace-pre-wrap',
+                  'whitespace-pre-wrap break-words rounded-xl px-4 py-2.5 text-sm leading-relaxed',
                   msg.role === 'user'
-                    ? 'bg-emerald-600 text-white rounded-tr-xs'
-                    : 'bg-slate-100 dark:bg-slate-800/90 text-slate-900 dark:text-slate-100 rounded-tl-xs border border-slate-200/50 dark:border-slate-700/50'
+                    ? 'bg-primary text-primary-foreground'
+                    : 'bg-surface-2 text-foreground'
                 )}
               >
                 {msg.content}
@@ -471,12 +455,12 @@ export function AdvisorChat() {
 
         {loading && (
           <div className="flex gap-2.5 max-w-[85%] mr-auto">
-            <div className="h-7 w-7 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 flex items-center justify-center shrink-0">
+            <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-surface-2 text-muted-foreground">
               <Bot className="h-3.5 w-3.5" />
             </div>
-            <div className="rounded-2xl rounded-tl-xs px-4 py-2.5 bg-slate-100 dark:bg-slate-800/90 border border-slate-200/50 dark:border-slate-700/50 flex items-center gap-2">
-              <Loader2 className="h-4 w-4 animate-spin text-emerald-500" />
-              <span className="text-xs text-slate-500 dark:text-slate-400">RayFin AI sedang berpikir...</span>
+            <div role="status" className="flex items-center gap-2 rounded-xl bg-surface-2 px-4 py-2.5">
+              <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" aria-hidden="true" />
+              <span className="text-sm text-muted-foreground">RayFin AI sedang berpikir...</span>
             </div>
           </div>
         )}
@@ -486,12 +470,13 @@ export function AdvisorChat() {
 
       {/* Quick suggestions */}
       {messages.length <= 2 && (
-        <div className="px-4 py-2 flex items-center gap-1.5 overflow-x-auto no-scrollbar border-t border-slate-100 dark:border-slate-800/60 bg-slate-50/50 dark:bg-slate-900/20">
+        <div className="scrollbar-hide flex shrink-0 items-center gap-2 overflow-x-auto border-t border-border px-4 py-2">
           {SUGGESTIONS.map((s, idx) => (
             <button
               key={idx}
+              type="button"
               onClick={() => send(s)}
-              className="text-[11px] whitespace-nowrap px-3 py-1.5 rounded-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:border-emerald-500 dark:hover:border-emerald-500 transition-colors"
+              className="h-11 whitespace-nowrap rounded-lg border border-border bg-card px-3 text-sm text-muted-foreground transition-colors hover:bg-surface-2 hover:text-foreground md:h-9"
             >
               {s}
             </button>
@@ -500,70 +485,39 @@ export function AdvisorChat() {
       )}
 
       {/* Input bar */}
-      <div className="p-3 border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111827]">
-        <div className="relative flex items-end gap-2 bg-slate-50 dark:bg-slate-900/80 border border-slate-300 dark:border-slate-700 rounded-2xl p-1.5 focus-within:border-emerald-600 dark:focus-within:border-emerald-400 focus-within:ring-2 focus-within:ring-emerald-600/20 transition-all">
+      <div className="shrink-0 border-t border-border p-3">
+        <div className="relative flex items-end gap-2 rounded-xl border border-input bg-card p-1.5 focus-within:border-ring focus-within:ring-2 focus-within:ring-ring/30">
           <textarea
             ref={inputRef}
+            aria-label="Pesan untuk AI Advisor"
             rows={1}
             value={input}
             onChange={handleInputChange}
             onKeyDown={handleKeyDown}
             placeholder="Tulis transaksi atau pertanyaanmu..."
-            className="flex-1 bg-transparent border-0 resize-none py-1.5 px-2.5 text-xs sm:text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none max-h-32"
+            className="max-h-32 flex-1 resize-none self-center border-0 bg-transparent px-2.5 py-1.5 text-base text-foreground outline-none placeholder:text-muted-foreground md:text-sm"
           />
           <button
+            type="button"
             onClick={() => send()}
             disabled={!input.trim() || loading}
-            className="p-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-40 text-white transition-colors shrink-0 shadow-sm"
+            aria-label="Kirim pesan"
+            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-primary text-primary-foreground transition-colors hover:bg-primary/90 disabled:opacity-40"
           >
-            <Send className="h-4 w-4" />
+            <Send className="h-4 w-4" aria-hidden="true" />
           </button>
         </div>
       </div>
 
       {/* Reset chat confirmation */}
-      {confirmReset && (
-        <div className="absolute inset-0 z-50 flex items-center justify-center p-4">
-          <div
-            className="absolute inset-0 bg-black/60 backdrop-blur-xs"
-            onClick={() => setConfirmReset(false)}
-          />
-          <div
-            role="alertdialog"
-            aria-modal="true"
-            aria-label="Konfirmasi hapus riwayat chat"
-            className="relative w-full max-w-sm bg-white dark:bg-[#111827] rounded-3xl border border-slate-200 dark:border-slate-800 shadow-2xl p-5 space-y-4"
-          >
-            <div className="flex items-start gap-3">
-              <div className="h-10 w-10 rounded-2xl bg-rose-100 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-900/50 flex items-center justify-center flex-shrink-0">
-                <Trash2 className="h-5 w-5 text-rose-600 dark:text-rose-400" />
-              </div>
-              <div>
-                <h3 className="text-base font-bold text-slate-900 dark:text-slate-100">Hapus riwayat chat?</h3>
-                <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-                  Seluruh percakapan AI Advisor di akun cloud ini akan dihapus permanen.
-                </p>
-              </div>
-            </div>
-            <div className="flex items-center justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => setConfirmReset(false)}
-                className="px-4 py-2.5 rounded-xl text-xs font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
-              >
-                Batal
-              </button>
-              <button
-                type="button"
-                onClick={performResetChat}
-                className="px-4 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold shadow-md transition-all active:scale-95"
-              >
-                Ya, Hapus
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      <ConfirmDialog
+        open={confirmReset}
+        title="Hapus riwayat chat?"
+        description="Seluruh percakapan AI Advisor di akun ini akan dihapus permanen."
+        confirmLabel="Ya, hapus"
+        onConfirm={performResetChat}
+        onClose={() => setConfirmReset(false)}
+      />
     </div>
   )
 }

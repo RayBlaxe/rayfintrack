@@ -1,23 +1,20 @@
 'use client'
 
 import React, { useState } from 'react'
+import Link from 'next/link'
 import { motion, AnimatePresence } from 'framer-motion'
-import { Transaction, AccountName } from '@/types'
+import { Transaction, AccountName, FlowType } from '@/types'
 import { CATEGORY_EMOJI, ACCOUNT_LABELS } from '@/lib/constants'
 import { formatRupiah, formatDateShort } from '@/lib/formatters'
 import { cn } from '@/lib/utils'
-import {
-  ArrowUpRight,
-  ArrowDownRight,
-  ArrowLeftRight,
-  Pencil,
-  Trash2,
-  RotateCcw,
-  MoreHorizontal,
-} from 'lucide-react'
+import { Pencil, Trash2, RotateCcw, MoreHorizontal, Receipt, X } from 'lucide-react'
 import { deleteTransactionWithSnapshot, restoreTransaction } from '@/lib/queries'
 import { triggerRefresh } from '@/lib/realtimeEvents'
+import { Button } from '@/components/ui/button'
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { Sheet, SheetContent } from '@/components/ui/sheet'
 import { showToast } from '@/components/ui/toast'
+import { EmptyState } from '@/components/shared/StateFeedback'
 import { EditTransactionModal } from '@/components/transactions/EditTransactionModal'
 
 interface Props {
@@ -25,24 +22,17 @@ interface Props {
   title?: string
   onRefresh?: () => void
   showActions?: boolean
+  /** Adds a "Lihat semua" link to the header. */
+  viewAllHref?: string
+  /** Active filter shown as a removable chip, e.g. "12 Des". */
+  filterLabel?: string
+  onClearFilter?: () => void
 }
 
-function FlowIcon({ type }: { type: string }) {
-  if (type === 'INCOME') return <ArrowUpRight className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
-  if (type === 'TRANSFER_INTERNAL') return <ArrowLeftRight className="h-3.5 w-3.5 text-teal-600 dark:text-teal-400 shrink-0" />
-  return <ArrowDownRight className="h-3.5 w-3.5 text-rose-600 dark:text-rose-400 shrink-0" />
-}
-
-function amountColor(type: string) {
-  if (type === 'INCOME') return 'text-emerald-700 dark:text-emerald-400'
-  if (type === 'TRANSFER_INTERNAL') return 'text-teal-700 dark:text-teal-400'
-  return 'text-slate-900 dark:text-slate-100'
-}
-
-function amountSign(type: string) {
-  if (type === 'INCOME') return '+'
-  if (type === 'TRANSFER_INTERNAL') return ''
-  return '-'
+const AMOUNT_STYLE: Record<FlowType, { sign: string; className: string }> = {
+  INCOME: { sign: '+', className: 'text-income' },
+  EXPENSE: { sign: '−', className: 'text-expense' },
+  TRANSFER_INTERNAL: { sign: '', className: 'text-info' },
 }
 
 function txTitle(txn: Transaction) {
@@ -54,7 +44,20 @@ function accountLabel(acc?: string | null) {
   return ACCOUNT_LABELS[acc as AccountName] ?? acc
 }
 
-export function RecentTransactions({ transactions, title = 'Aktivitas Terkini', onRefresh, showActions = true }: Props) {
+const ICON_BUTTON =
+  'flex h-9 w-9 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-surface-2'
+const SHEET_ROW =
+  'flex h-12 w-full items-center gap-3 rounded-lg px-3 text-sm font-medium transition-colors hover:bg-surface-2'
+
+export function RecentTransactions({
+  transactions,
+  title = 'Transaksi terbaru',
+  onRefresh,
+  showActions = true,
+  viewAllHref,
+  filterLabel,
+  onClearFilter,
+}: Props) {
   const [editingTx, setEditingTx] = useState<Transaction | null>(null)
   const [actionTx, setActionTx] = useState<Transaction | null>(null)
   const [confirmTx, setConfirmTx] = useState<Transaction | null>(null)
@@ -92,104 +95,128 @@ export function RecentTransactions({ transactions, title = 'Aktivitas Terkini', 
     }
   }
 
-  if (transactions.length === 0) {
-    return (
-      <div className="bg-white dark:bg-[#111827] rounded-3xl border border-slate-200 dark:border-slate-800 p-8 text-center shadow-sm">
-        <p className="text-3xl mb-3">🧾</p>
-        <p className="text-slate-500 dark:text-slate-400 text-sm font-medium">Belum ada transaksi</p>
-      </div>
-    )
-  }
-
   return (
     <>
-      <div className="bg-white dark:bg-[#111827] rounded-3xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden transition-colors">
-        <div className="px-5 py-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
-          <h2 className="text-slate-900 dark:text-slate-50 font-bold text-sm tracking-tight">{title}</h2>
-          <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">{transactions.length} transaksi</span>
-        </div>
-        <div className="divide-y divide-slate-100 dark:divide-slate-800">
-          {transactions.map((txn, i) => (
-            <motion.div
-              key={txn.id}
-              initial={{ opacity: 0, x: -8 }}
-              animate={{ opacity: 1, x: 0 }}
-              transition={{ delay: Math.min(i * 0.015, 0.3) }}
-              className={cn(
-                'flex items-center gap-3 sm:gap-4 px-4 sm:px-5 py-3 sm:py-3.5 hover:bg-slate-50/80 dark:hover:bg-slate-900/50 transition-colors group',
-                deletingId === txn.id && 'opacity-40 pointer-events-none'
-              )}
+      <section aria-label={title} className="overflow-hidden rounded-xl border border-border bg-card">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-border px-4 py-4 md:px-5">
+          <h2 className="text-base font-semibold text-foreground">{title}</h2>
+          {filterLabel ? (
+            <button
+              type="button"
+              onClick={onClearFilter}
+              aria-label={`Hapus filter tanggal ${filterLabel}`}
+              className="-my-2 inline-flex h-11 items-center gap-1.5 rounded-lg bg-surface-2 px-3 text-sm font-medium tabular-nums text-foreground transition-colors hover:bg-accent md:-my-1 md:h-8"
             >
-              {/* Icon */}
-              <div className="h-10 w-10 rounded-2xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 flex items-center justify-center text-lg flex-shrink-0 shadow-2xs">
-                {CATEGORY_EMOJI[txn.category] ?? '📦'}
-              </div>
+              {filterLabel}
+              <X className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
+            </button>
+          ) : null}
+          <span className="ml-auto text-xs tabular-nums text-muted-foreground" aria-live="polite">
+            {transactions.length} transaksi
+          </span>
+          {viewAllHref && (
+            <Link
+              href={viewAllHref}
+              className="-my-2 rounded-lg py-3 text-sm font-semibold text-primary hover:underline"
+            >
+              Lihat semua<span className="sr-only"> transaksi</span>
+            </Link>
+          )}
+        </div>
 
-              {/* Info */}
-              <div className="flex-1 min-w-0">
-                <p className="text-slate-900 dark:text-slate-100 text-sm font-bold truncate">
-                  {txTitle(txn)}
-                </p>
-                <div className="flex items-center gap-1.5 mt-0.5">
-                  <FlowIcon type={txn.flow_type} />
-                  <span className="text-slate-500 dark:text-slate-400 text-xs font-medium truncate">
-                    {accountLabel(txn.source_account)}
-                    {txn.destination_account && ` ➔ ${accountLabel(txn.destination_account)}`}
-                    {' · '}
-                    {formatDateShort(txn.transaction_date)}
+        {transactions.length === 0 ? (
+          <EmptyState
+            icon={Receipt}
+            title={filterLabel ? `Tidak ada transaksi pada ${filterLabel}` : 'Belum ada transaksi'}
+            description={
+              filterLabel
+                ? 'Pilih tanggal lain atau hapus filter.'
+                : 'Transaksi yang kamu catat akan muncul di sini.'
+            }
+            action={
+              filterLabel ? (
+                <Button type="button" variant="outline" onClick={onClearFilter} className="rounded-lg shadow-none">
+                  Hapus filter
+                </Button>
+              ) : undefined
+            }
+          />
+        ) : (
+          <ul className="divide-y divide-border">
+            {transactions.map((txn) => {
+              const amount = AMOUNT_STYLE[txn.flow_type]
+              return (
+                <li
+                  key={txn.id}
+                  className={cn(
+                    'flex items-center gap-3 py-3 pl-4 transition-colors hover:bg-surface-2/60 md:pl-5',
+                    showActions ? 'pr-1 sm:pr-3' : 'pr-4 md:pr-5',
+                    deletingId === txn.id && 'pointer-events-none opacity-40'
+                  )}
+                >
+                  <span
+                    className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-surface-2 text-base"
+                    aria-hidden="true"
+                  >
+                    {CATEGORY_EMOJI[txn.category] ?? '📦'}
                   </span>
-                </div>
-                {/* Amount — stacked under the title on mobile so the title keeps its width */}
-                <p className={cn('sm:hidden mt-1 text-sm font-bold tabular-nums', amountColor(txn.flow_type))}>
-                  {amountSign(txn.flow_type)}{formatRupiah(txn.amount)}
-                </p>
-              </div>
 
-              {/* Amount — desktop */}
-              <p className={cn('hidden sm:block text-sm font-bold tabular-nums flex-shrink-0', amountColor(txn.flow_type))}>
-                {amountSign(txn.flow_type)}{formatRupiah(txn.amount)}
-              </p>
-
-              {/* Actions */}
-              {showActions && (
-                <>
-                  {/* Desktop: direct Edit / Delete (36px targets) */}
-                  <div className="hidden sm:flex items-center gap-1 flex-shrink-0">
-                    <button
-                      type="button"
-                      onClick={() => setEditingTx(txn)}
-                      title="Edit Transaksi"
-                      aria-label={`Edit transaksi ${txTitle(txn)}`}
-                      className="h-9 w-9 flex items-center justify-center rounded-xl text-slate-500 dark:text-slate-400 hover:text-emerald-600 dark:hover:text-emerald-400 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
-                    >
-                      <Pencil className="h-4 w-4" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setConfirmTx(txn)}
-                      title="Hapus Transaksi"
-                      aria-label={`Hapus transaksi ${txTitle(txn)}`}
-                      className="h-9 w-9 flex items-center justify-center rounded-xl text-slate-500 dark:text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
-                    >
-                      <Trash2 className="h-4 w-4" />
-                    </button>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-baseline justify-between gap-3">
+                      <p className="truncate text-sm font-medium text-foreground">{txTitle(txn)}</p>
+                      <p className={cn('shrink-0 text-right text-sm font-semibold tabular-nums', amount.className)}>
+                        {amount.sign}
+                        {formatRupiah(txn.amount)}
+                      </p>
+                    </div>
+                    <p className="mt-0.5 text-xs text-muted-foreground">
+                      {txn.category} · {accountLabel(txn.source_account)}
+                      {txn.destination_account && ` → ${accountLabel(txn.destination_account)}`} ·{' '}
+                      <span className="whitespace-nowrap tabular-nums">{formatDateShort(txn.transaction_date)}</span>
+                    </p>
                   </div>
 
-                  {/* Mobile: single 44x44 overflow menu → action sheet */}
-                  <button
-                    type="button"
-                    onClick={() => setActionTx(txn)}
-                    aria-label={`Aksi untuk transaksi ${txTitle(txn)}`}
-                    className="sm:hidden h-11 w-11 -my-2 -mr-1 flex items-center justify-center rounded-xl text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 active:bg-slate-100 transition-colors flex-shrink-0"
-                  >
-                    <MoreHorizontal className="h-5 w-5" />
-                  </button>
-                </>
-              )}
-            </motion.div>
-          ))}
-        </div>
-      </div>
+                  {showActions && (
+                    <>
+                      {/* Desktop: direct edit / delete */}
+                      <div className="hidden shrink-0 items-center sm:flex">
+                        <button
+                          type="button"
+                          onClick={() => setEditingTx(txn)}
+                          title="Edit transaksi"
+                          aria-label={`Edit transaksi ${txTitle(txn)}`}
+                          className={cn(ICON_BUTTON, 'hover:text-foreground')}
+                        >
+                          <Pencil className="h-4 w-4" aria-hidden="true" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setConfirmTx(txn)}
+                          title="Hapus transaksi"
+                          aria-label={`Hapus transaksi ${txTitle(txn)}`}
+                          className={cn(ICON_BUTTON, 'hover:text-expense')}
+                        >
+                          <Trash2 className="h-4 w-4" aria-hidden="true" />
+                        </button>
+                      </div>
+
+                      {/* Mobile: single 44x44 overflow menu → action sheet */}
+                      <button
+                        type="button"
+                        onClick={() => setActionTx(txn)}
+                        aria-label={`Aksi untuk transaksi ${txTitle(txn)}`}
+                        className="-ml-2 flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-surface-2 sm:hidden"
+                      >
+                        <MoreHorizontal className="h-5 w-5" aria-hidden="true" />
+                      </button>
+                    </>
+                  )}
+                </li>
+              )
+            })}
+          </ul>
+        )}
+      </section>
 
       {/* Edit Modal */}
       <EditTransactionModal
@@ -203,152 +230,94 @@ export function RecentTransactions({ transactions, title = 'Aktivitas Terkini', 
       />
 
       {/* Mobile action sheet */}
-      <AnimatePresence>
+      <Sheet open={!!actionTx} onOpenChange={(open) => !open && setActionTx(null)}>
         {actionTx && (
-          <div className="fixed inset-0 z-[60] flex items-end sm:items-center justify-center">
-            <motion.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              className="absolute inset-0 bg-black/60 backdrop-blur-xs"
-              onClick={() => setActionTx(null)}
-            />
-            <motion.div
-              role="dialog"
-              aria-modal="true"
-              aria-label="Aksi transaksi"
-              initial={{ opacity: 0, y: 24 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: 24 }}
-              className="relative w-full sm:max-w-sm bg-white dark:bg-[#111827] rounded-t-3xl sm:rounded-3xl border border-slate-200 dark:border-slate-800 shadow-2xl p-4 pb-[max(1rem,env(safe-area-inset-bottom))] space-y-1"
+          <SheetContent
+            title={txTitle(actionTx)}
+            description={`${formatRupiah(actionTx.amount)} · ${formatDateShort(actionTx.transaction_date)}`}
+          >
+            <button
+              type="button"
+              onClick={() => {
+                setEditingTx(actionTx)
+                setActionTx(null)
+              }}
+              className={cn(SHEET_ROW, 'text-foreground')}
             >
-              <div className="px-3 pb-2">
-                <p className="text-sm font-bold text-slate-900 dark:text-slate-100 truncate">{txTitle(actionTx)}</p>
-                <p className="text-xs tabular-nums text-slate-500 dark:text-slate-400">
-                  {formatRupiah(actionTx.amount)} · {formatDateShort(actionTx.transaction_date)}
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => {
-                  const t = actionTx
-                  setActionTx(null)
-                  setEditingTx(t)
-                }}
-                className="w-full flex items-center gap-3 px-3 py-3.5 rounded-2xl hover:bg-slate-50 dark:hover:bg-slate-800/60 transition-colors min-h-[48px]"
-              >
-                <Pencil className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
-                <span className="text-sm font-semibold text-slate-800 dark:text-slate-100">Edit Transaksi</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  const t = actionTx
-                  setActionTx(null)
-                  setConfirmTx(t)
-                }}
-                className="w-full flex items-center gap-3 px-3 py-3.5 rounded-2xl hover:bg-rose-50 dark:hover:bg-rose-950/30 transition-colors min-h-[48px]"
-              >
-                <Trash2 className="h-4 w-4 text-rose-600 dark:text-rose-400" />
-                <span className="text-sm font-semibold text-rose-600 dark:text-rose-400">Hapus Transaksi</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setActionTx(null)}
-                className="w-full px-3 py-3 rounded-2xl text-sm font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors min-h-[48px]"
-              >
-                Batal
-              </button>
-            </motion.div>
-          </div>
+              <Pencil className="h-5 w-5 text-muted-foreground" aria-hidden="true" />
+              Edit transaksi
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setConfirmTx(actionTx)
+                setActionTx(null)
+              }}
+              className={cn(SHEET_ROW, 'text-expense')}
+            >
+              <Trash2 className="h-5 w-5" aria-hidden="true" />
+              Hapus transaksi
+            </button>
+          </SheetContent>
         )}
-      </AnimatePresence>
+      </Sheet>
 
-      {/* Delete confirmation dialog (replaces window.confirm) */}
-      <AnimatePresence>
+      {/* Delete confirmation */}
+      <Dialog open={!!confirmTx} onOpenChange={(open) => !open && setConfirmTx(null)}>
         {confirmTx && (
-          <div className="fixed inset-0 z-[60] flex items-center justify-center p-4">
-            <motion.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              className="absolute inset-0 bg-black/60 backdrop-blur-xs"
-              onClick={() => setConfirmTx(null)}
-            />
-            <motion.div
-              role="alertdialog"
-              aria-modal="true"
-              aria-label="Konfirmasi hapus transaksi"
-              initial={{ opacity: 0, scale: 0.95, y: 12 }}
-              animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 0.95, y: 12 }}
-              className="relative w-full max-w-sm bg-white dark:bg-[#111827] rounded-3xl border border-slate-200 dark:border-slate-800 shadow-2xl p-5 space-y-4"
-            >
-              <div className="flex items-start gap-3">
-                <div className="h-10 w-10 rounded-2xl bg-rose-100 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-900/50 flex items-center justify-center flex-shrink-0">
-                  <Trash2 className="h-5 w-5 text-rose-600 dark:text-rose-400" />
-                </div>
-                <div className="min-w-0">
-                  <h3 className="text-base font-bold text-slate-900 dark:text-slate-100">Hapus transaksi?</h3>
-                  <p className="text-sm font-semibold text-slate-700 dark:text-slate-200 truncate mt-0.5">
-                    {txTitle(confirmTx)}
-                  </p>
-                  <p className="text-xs text-slate-500 dark:text-slate-400 tabular-nums mt-0.5">
-                    {formatRupiah(confirmTx.amount)} · {formatDateShort(confirmTx.transaction_date)}
-                  </p>
-                </div>
-              </div>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
-                Saldo dompet akan disesuaikan otomatis. Kamu masih bisa membatalkan lewat tombol Urungkan sesaat setelah dihapus.
-              </p>
-              <div className="flex items-center justify-end gap-2">
-                <button
-                  type="button"
-                  onClick={() => setConfirmTx(null)}
-                  className="px-4 py-2.5 rounded-xl text-xs font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
-                >
-                  Batal
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    const t = confirmTx
-                    setConfirmTx(null)
-                    handleDelete(t)
-                  }}
-                  className="flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold shadow-md transition-all active:scale-95"
-                >
-                  <Trash2 className="h-3.5 w-3.5" />
-                  <span>Ya, Hapus</span>
-                </button>
-              </div>
-            </motion.div>
-          </div>
+          <DialogContent role="alertdialog" className="w-[calc(100%-2rem)]">
+            <DialogHeader className="pr-10">
+              <DialogTitle>Hapus transaksi?</DialogTitle>
+              <DialogDescription>
+                <span className="block font-medium text-foreground">{txTitle(confirmTx)}</span>
+                <span className="block tabular-nums">
+                  {formatRupiah(confirmTx.amount)} · {formatDateShort(confirmTx.transaction_date)}
+                </span>
+                <span className="mt-3 block">
+                  Saldo dompet akan disesuaikan otomatis. Kamu masih bisa membatalkan lewat tombol Urungkan sesaat
+                  setelah dihapus.
+                </span>
+              </DialogDescription>
+            </DialogHeader>
+            <div className="flex items-center justify-end gap-2">
+              <Button type="button" variant="ghost" onClick={() => setConfirmTx(null)}>
+                Batal
+              </Button>
+              <Button
+                type="button"
+                variant="destructive"
+                className="shadow-none"
+                onClick={() => {
+                  const target = confirmTx
+                  setConfirmTx(null)
+                  handleDelete(target)
+                }}
+              >
+                Ya, hapus
+              </Button>
+            </div>
+          </DialogContent>
         )}
-      </AnimatePresence>
+      </Dialog>
 
       {/* Undo Floating Toast */}
       <AnimatePresence>
         {undoSnapshot && (
           <motion.div
-            initial={{ opacity: 0, y: 30, scale: 0.95 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: 20, scale: 0.95 }}
-            className="fixed bottom-24 lg:bottom-8 left-1/2 -translate-x-1/2 z-50 flex items-center gap-3.5 bg-slate-900 dark:bg-slate-800 text-white border border-slate-700/80 px-4 py-3 rounded-2xl shadow-2xl max-w-[92vw]"
+            role="status"
+            initial={{ opacity: 0, y: 16 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: 12 }}
+            className="fixed inset-x-4 bottom-24 z-50 mx-auto flex max-w-sm items-center justify-between gap-3 rounded-xl border border-border bg-popover py-2 pl-4 pr-2 text-popover-foreground shadow-lg lg:bottom-8"
           >
-            <div className="text-xs">
-              <p className="font-semibold truncate max-w-[180px] sm:max-w-[260px]">
-                Dihapus: {undoSnapshot.description || undoSnapshot.category}
-              </p>
-              <p className="text-slate-400 tabular-nums text-[11px]">{formatRupiah(undoSnapshot.amount)}</p>
+            <div className="min-w-0 text-sm">
+              <p className="truncate font-medium">Dihapus: {txTitle(undoSnapshot)}</p>
+              <p className="text-xs tabular-nums text-muted-foreground">{formatRupiah(undoSnapshot.amount)}</p>
             </div>
-            <button
-              onClick={handleUndo}
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs shadow-sm transition-colors cursor-pointer"
-            >
-              <RotateCcw className="h-3.5 w-3.5" />
+            <Button type="button" variant="ghost" onClick={handleUndo} className="h-11 shrink-0 rounded-lg px-3 text-primary">
+              <RotateCcw className="h-4 w-4" aria-hidden="true" />
               <span>Urungkan</span>
-            </button>
+            </Button>
           </motion.div>
         )}
       </AnimatePresence>

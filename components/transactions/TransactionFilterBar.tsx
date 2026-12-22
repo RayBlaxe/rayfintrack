@@ -21,6 +21,9 @@ interface Props {
   onReset: () => void
 }
 
+const SELECT_CLASS =
+  'h-11 max-w-full rounded-lg border border-border bg-card px-3 text-sm text-foreground md:h-9'
+
 export function TransactionFilterBar({
   transactions,
   accounts,
@@ -64,16 +67,20 @@ export function TransactionFilterBar({
   }, [transactions])
 
   return (
-    <div className="bg-white dark:bg-[#111827] rounded-3xl border border-slate-200 dark:border-slate-800 p-4 shadow-sm space-y-3">
+    <div className="space-y-3">
       {/* Search Input */}
       <div className="relative">
-        <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+        <Search
+          className="absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground"
+          aria-hidden="true"
+        />
         <input
-          type="text"
+          type="search"
           value={query}
           onChange={(e) => onQueryChange(e.target.value)}
+          aria-label="Cari transaksi"
           placeholder="Cari deskripsi, merchant, kategori, nominal, dompet..."
-          className="w-full pl-10 pr-4 py-2 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded-2xl text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 transition-all"
+          className="h-11 w-full rounded-lg border border-border bg-card pl-10 pr-4 text-sm text-foreground placeholder:text-muted-foreground"
         />
       </div>
 
@@ -81,9 +88,10 @@ export function TransactionFilterBar({
       <div className="flex flex-wrap items-center gap-2">
         {/* Flow Type */}
         <select
+          aria-label="Filter arus kas"
           value={selectedFlow}
           onChange={(e) => onFlowChange(e.target.value)}
-          className="bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded-xl px-3 py-1.5 text-xs font-semibold text-slate-700 dark:text-slate-300 focus:outline-none focus:border-emerald-500"
+          className={SELECT_CLASS}
         >
           <option value="ALL">Semua Arus Kas</option>
           <option value="EXPENSE">💸 Pengeluaran</option>
@@ -93,9 +101,10 @@ export function TransactionFilterBar({
 
         {/* Account */}
         <select
+          aria-label="Filter dompet"
           value={selectedAccount}
           onChange={(e) => onAccountChange(e.target.value)}
-          className="bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded-xl px-3 py-1.5 text-xs font-semibold text-slate-700 dark:text-slate-300 focus:outline-none focus:border-emerald-500"
+          className={SELECT_CLASS}
         >
           <option value="ALL">Semua Akun / Dompet</option>
           {availableAccounts.map((acc) => (
@@ -107,9 +116,10 @@ export function TransactionFilterBar({
 
         {/* Category */}
         <select
+          aria-label="Filter kategori"
           value={selectedCategory}
           onChange={(e) => onCategoryChange(e.target.value)}
-          className="bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded-xl px-3 py-1.5 text-xs font-semibold text-slate-700 dark:text-slate-300 focus:outline-none focus:border-emerald-500"
+          className={SELECT_CLASS}
         >
           <option value="ALL">Semua Kategori</option>
           {availableCategories.map((cat) => (
@@ -121,9 +131,10 @@ export function TransactionFilterBar({
 
         {/* Sorting */}
         <select
+          aria-label="Urutkan"
           value={sortBy}
           onChange={(e) => onSortChange(e.target.value as 'DATE_DESC' | 'DATE_ASC' | 'AMOUNT_DESC')}
-          className="bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded-xl px-3 py-1.5 text-xs font-semibold text-slate-700 dark:text-slate-300 focus:outline-none focus:border-emerald-500"
+          className={SELECT_CLASS}
         >
           <option value="DATE_DESC">Terbaru</option>
           <option value="DATE_ASC">Terlama</option>
@@ -134,9 +145,10 @@ export function TransactionFilterBar({
         {isFiltered && (
           <button
             onClick={onReset}
-            className="flex items-center gap-1 px-3 py-1.5 rounded-xl bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-900/40 text-xs font-bold text-rose-600 dark:text-rose-400 hover:bg-rose-100 transition-colors"
+            type="button"
+            className="flex h-11 items-center gap-1.5 rounded-lg px-3 text-sm font-medium text-muted-foreground transition-colors hover:bg-surface-2 hover:text-foreground md:h-9"
           >
-            <RotateCcw className="w-3.5 h-3.5" />
+            <RotateCcw className="h-4 w-4" aria-hidden="true" />
             <span>Reset</span>
           </button>
         )}

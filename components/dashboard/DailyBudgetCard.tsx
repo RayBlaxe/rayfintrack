@@ -1,11 +1,12 @@
 'use client'
 
-import { useState } from 'react'
-import { motion } from 'framer-motion'
+import { useState, type ReactNode } from 'react'
 import Link from 'next/link'
-import { Utensils, Wallet, Settings2, AlertTriangle } from 'lucide-react'
+import { Settings2 } from 'lucide-react'
 import { formatRupiahCompact } from '@/lib/formatters'
 import { useDailyBudgetSettings } from '@/hooks/useDailyBudgetSettings'
+import { Button } from '@/components/ui/button'
+import { Meter } from '@/components/shared/Meter'
 import { DailyBudgetModal } from './DailyBudgetModal'
 import { cn } from '@/lib/utils'
 
@@ -13,207 +14,142 @@ interface Props {
   todayFoodExpense: number
   todayTotalExpense: number
   safeToSpendDaily: number
+  /** How far the month is over budget (spending + unpaid bills); 0 when within it. */
+  overBudgetAmount: number
   /** False when the user has no monthly category budget at all. */
   hasMonthlyBudget?: boolean
+}
+
+function BudgetRow({
+  label,
+  spent,
+  limit,
+  note,
+}: {
+  label: string
+  spent: number
+  limit: number
+  note?: ReactNode
+}) {
+  const remaining = limit - spent
+  const isOver = remaining < 0
+  const pct = limit > 0 ? (spent / limit) * 100 : isOver ? 100 : 0
+
+  return (
+    <div className="py-4 first:pt-0 last:pb-0">
+      <div className="flex items-baseline justify-between gap-3">
+        <p className="text-sm font-medium text-foreground">{label}</p>
+        <p className={cn('shrink-0 text-sm font-semibold tabular-nums', isOver ? 'text-expense' : 'text-foreground')}>
+          {isOver ? 'Lebih' : 'Sisa'} {formatRupiahCompact(Math.abs(remaining))}
+        </p>
+      </div>
+      <div className="mt-2">
+        <Meter
+          value={pct}
+          label={`${label} terpakai`}
+          className={isOver ? 'bg-expense' : pct > 80 ? 'bg-warning' : 'bg-primary'}
+        />
+      </div>
+      <p className="mt-2 text-xs tabular-nums text-muted-foreground">
+        Terpakai {formatRupiahCompact(spent)} dari {formatRupiahCompact(limit)}
+      </p>
+      {note && <p className="mt-1 text-xs text-muted-foreground">{note}</p>}
+    </div>
+  )
 }
 
 export function DailyBudgetCard({
   todayFoodExpense,
   todayTotalExpense,
   safeToSpendDaily,
+  overBudgetAmount,
   hasMonthlyBudget = true,
 }: Props) {
   const { settings, updateSettings } = useDailyBudgetSettings()
   const [modalOpen, setModalOpen] = useState(false)
 
-  // Food limit calculations
   const foodLimit = settings.foodDailyLimit
-  const foodPct = foodLimit > 0 ? (todayFoodExpense / foodLimit) * 100 : 0
-  const foodRemaining = foodLimit - todayFoodExpense
-  const isFoodOver = foodRemaining < 0
-
-  // General limit calculations
+  // safeToSpendDaily already accounts for today's spending, so today's starting
+  // allowance is safeToSpendDaily + what was spent today — subtracting today's
+  // spending again from the allowance would count it twice.
   const generalLimit = settings.useAutoGeneral
-    ? (safeToSpendDaily > 0 ? safeToSpendDaily : 0)
+    ? Math.max(safeToSpendDaily + todayTotalExpense, 0)
     : settings.generalDailyLimit
-  const generalRemaining = generalLimit - todayTotalExpense
-  const isGeneralOver = generalRemaining < 0
-  const generalPct =
-    generalLimit > 0 ? (todayTotalExpense / generalLimit) * 100 : isGeneralOver ? 100 : 0
-  // Negative safe-to-spend = the monthly budget is already exceeded.
-  const isMonthOverBudget = safeToSpendDaily < 0
+  const isMonthOverBudget = overBudgetAmount > 0
+  const foodAboveSafe = hasMonthlyBudget && foodLimit > 0 && foodLimit > safeToSpendDaily
 
   return (
-    <>
-      <motion.div
-        initial={{ opacity: 0, y: 12 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.35, delay: 0.15 }}
-        className="bg-white dark:bg-[#111827] rounded-3xl p-5 border border-slate-200 dark:border-slate-800 shadow-sm space-y-4 transition-colors"
-      >
-        {/* Header */}
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <span className="text-sm">🎯</span>
-            <h2 className="text-slate-900 dark:text-slate-50 font-bold text-sm tracking-tight">Budget Harian Hari Ini</h2>
-          </div>
-          <button
-            type="button"
-            onClick={() => setModalOpen(true)}
-            className="flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-semibold transition-colors border border-slate-300 dark:border-slate-700"
-            title="Atur target harian"
-          >
-            <Settings2 className="h-3.5 w-3.5" />
-            <span>Atur</span>
-          </button>
-        </div>
+    <section
+      aria-labelledby="daily-budget-title"
+      className="h-full rounded-xl border border-border bg-card p-4 md:p-5"
+    >
+      <div className="mb-4 flex items-center justify-between gap-3">
+        <h2 id="daily-budget-title" className="text-base font-semibold text-foreground">
+          Budget hari ini
+        </h2>
+        <Button
+          type="button"
+          variant="ghost"
+          onClick={() => setModalOpen(true)}
+          className="-my-2 -mr-2 h-11 rounded-lg px-3 text-muted-foreground md:h-9"
+        >
+          <Settings2 className="h-4 w-4" aria-hidden="true" />
+          <span>Atur</span>
+        </Button>
+      </div>
 
-        {/* Food Section */}
-        <div className="p-3.5 bg-slate-50 dark:bg-slate-900/60 rounded-2xl border border-slate-200/70 dark:border-slate-800 space-y-2">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2.5">
-              <div className="h-7 w-7 rounded-xl bg-orange-500/15 text-orange-600 dark:text-orange-400 flex items-center justify-center">
-                <Utensils className="h-3.5 w-3.5" />
-              </div>
-              <div>
-                <p className="text-slate-900 dark:text-slate-100 text-xs font-bold">Makanan & Minuman</p>
-                <p className="text-[10px] text-slate-500 dark:text-slate-400">
-                  Target: {formatRupiahCompact(foodLimit)}/hari
-                </p>
-              </div>
-            </div>
+      <div className="divide-y divide-border">
+        <BudgetRow
+          label="Makanan & minuman"
+          spent={todayFoodExpense}
+          limit={foodLimit}
+          note={
+            foodAboveSafe &&
+            (isMonthOverBudget
+              ? 'Anggaran bulan ini sudah terlampaui, jadi target makan ini tidak lagi tertutup anggaran.'
+              : `Target makan lebih besar dari batas aman hari ini (${formatRupiahCompact(safeToSpendDaily)}).`)
+          }
+        />
 
-            <div className="text-right">
-              <p
-                className={cn(
-                  'text-xs font-bold',
-                  isFoodOver ? 'text-red-600 dark:text-red-400' : 'text-slate-900 dark:text-slate-100'
-                )}
-              >
-                {formatRupiahCompact(todayFoodExpense)}
-              </p>
-              <p className="text-[10px] text-slate-500 dark:text-slate-400">
-                {isFoodOver ? (
-                  <span className="text-red-600 dark:text-red-400 font-semibold flex items-center gap-0.5 justify-end">
-                    <AlertTriangle className="h-2.5 w-2.5 inline" /> Over {formatRupiahCompact(Math.abs(foodRemaining))}
-                  </span>
-                ) : (
-                  <span>Sisa {formatRupiahCompact(foodRemaining)}</span>
-                )}
-              </p>
-            </div>
-          </div>
-
-          {/* Progress Bar */}
-          <div className="h-2 w-full bg-slate-200 dark:bg-slate-800 rounded-full overflow-hidden">
-            <motion.div
-              initial={{ width: 0 }}
-              animate={{ width: `${Math.min(foodPct, 100)}%` }}
-              transition={{ duration: 0.6, ease: 'easeOut' }}
-              className={cn(
-                'h-full rounded-full',
-                isFoodOver
-                  ? 'bg-red-500'
-                  : foodPct > 80
-                  ? 'bg-amber-500'
-                  : 'bg-emerald-600 dark:bg-emerald-500'
-              )}
-            />
-          </div>
-
-          {hasMonthlyBudget && foodLimit > 0 && foodLimit > safeToSpendDaily && (
-            <p className="text-[10px] text-amber-600 dark:text-amber-400 font-medium">
-              {isMonthOverBudget
-                ? 'Anggaran bulan ini sudah terlampaui, jadi target makan ini tidak lagi tertutup anggaran.'
-                : `Target makan lebih besar dari Safe to Spend hari ini (${formatRupiahCompact(safeToSpendDaily)}).`}
-            </p>
-          )}
-        </div>
-
-        {/* General Expense Section */}
-        {!hasMonthlyBudget && settings.useAutoGeneral ? (
-          <div className="p-3.5 bg-amber-50 dark:bg-amber-950/30 rounded-2xl border border-amber-200/80 dark:border-amber-900/50 space-y-2">
-            <div className="flex items-center gap-2.5">
-              <div className="h-7 w-7 rounded-xl bg-amber-500/15 text-amber-600 dark:text-amber-400 flex items-center justify-center">
-                <Wallet className="h-3.5 w-3.5" />
-              </div>
-              <div>
-                <p className="text-slate-900 dark:text-slate-100 text-xs font-bold">
-                  Belum ada anggaran bulanan
-                </p>
-                <p className="text-[10px] text-slate-500 dark:text-slate-400">
-                  Hari ini sudah belanja {formatRupiahCompact(todayTotalExpense)}
-                </p>
-              </div>
-            </div>
-            <p className="text-[11px] text-amber-800 dark:text-amber-300 leading-relaxed">
-              Atur anggaran bulanan dulu supaya batas aman harian bisa dihitung otomatis.
-            </p>
-            <Link
-              href="/budgets"
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold transition-colors"
-            >
-              Atur Anggaran
-            </Link>
-          </div>
-        ) : (
-        <div className="p-3.5 bg-slate-50 dark:bg-slate-900/60 rounded-2xl border border-slate-200/70 dark:border-slate-800 space-y-2">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2.5">
-              <div className="h-7 w-7 rounded-xl bg-teal-500/15 text-teal-600 dark:text-teal-400 flex items-center justify-center">
-                <Wallet className="h-3.5 w-3.5" />
-              </div>
-              <div>
-                <p className="text-slate-900 dark:text-slate-100 text-xs font-bold">Total Pengeluaran Hari Ini</p>
-                <p className="text-[10px] text-slate-500 dark:text-slate-400">
-                  {settings.useAutoGeneral ? 'Safe to Spend' : 'Target'}: {formatRupiahCompact(generalLimit)}
-                  {settings.useAutoGeneral && isMonthOverBudget && (
-                    <span className="text-expense font-semibold"> · overbudget</span>
-                  )}
-                </p>
-              </div>
-            </div>
-
-            <div className="text-right">
-              <p
-                className={cn(
-                  'text-xs font-bold',
-                  isGeneralOver ? 'text-red-600 dark:text-red-400' : 'text-slate-900 dark:text-slate-100'
-                )}
-              >
+        {settings.useAutoGeneral && !hasMonthlyBudget ? (
+          <div className="pt-4">
+            <div className="flex items-baseline justify-between gap-3">
+              <p className="text-sm font-medium text-foreground">Total hari ini</p>
+              <p className="text-sm font-semibold tabular-nums text-foreground">
                 {formatRupiahCompact(todayTotalExpense)}
               </p>
-              <p className="text-[10px] text-slate-500 dark:text-slate-400">
-                {isGeneralOver ? (
-                  <span className="text-red-600 dark:text-red-400 font-semibold">
-                    Over {formatRupiahCompact(Math.abs(generalRemaining))}
-                  </span>
-                ) : (
-                  <span>Sisa {formatRupiahCompact(generalRemaining)}</span>
-                )}
-              </p>
             </div>
+            <p className="mt-2 text-xs text-muted-foreground">
+              Belum ada batas harian.{' '}
+              <Link href="/budgets" className="font-semibold text-primary underline underline-offset-2">
+                Atur anggaran bulanan
+              </Link>{' '}
+              supaya batasnya dihitung otomatis.
+            </p>
           </div>
-
-          {/* Progress Bar */}
-          <div className="h-2 w-full bg-slate-200 dark:bg-slate-800 rounded-full overflow-hidden">
-            <motion.div
-              initial={{ width: 0 }}
-              animate={{ width: `${Math.min(generalPct, 100)}%` }}
-              transition={{ duration: 0.6, ease: 'easeOut' }}
-              className={cn(
-                'h-full rounded-full',
-                isGeneralOver
-                  ? 'bg-red-500'
-                  : generalPct > 80
-                  ? 'bg-amber-500'
-                  : 'bg-emerald-600 dark:bg-emerald-500'
-              )}
-            />
+        ) : settings.useAutoGeneral && isMonthOverBudget ? (
+          <div className="pt-4">
+            <div className="flex items-baseline justify-between gap-3">
+              <p className="text-sm font-medium text-foreground">Total hari ini</p>
+              <p className="text-sm font-semibold text-expense">Overbudget</p>
+            </div>
+            <div className="mt-2">
+              <Meter value={100} label="Total hari ini terpakai" className="bg-expense" />
+            </div>
+            <p className="mt-2 text-xs tabular-nums text-muted-foreground">
+              Terpakai {formatRupiahCompact(todayTotalExpense)} hari ini. Tidak ada sisa batas aman karena bulan ini
+              lebih {formatRupiahCompact(overBudgetAmount)} dari anggaran.
+            </p>
           </div>
-        </div>
+        ) : (
+          <BudgetRow
+            label="Total hari ini"
+            spent={todayTotalExpense}
+            limit={generalLimit}
+            note={settings.useAutoGeneral ? 'Batas otomatis dari sisa anggaran bulan ini.' : undefined}
+          />
         )}
-      </motion.div>
+      </div>
 
       <DailyBudgetModal
         open={modalOpen}
@@ -221,6 +157,6 @@ export function DailyBudgetCard({
         settings={settings}
         onSave={updateSettings}
       />
-    </>
+    </section>
   )
 }

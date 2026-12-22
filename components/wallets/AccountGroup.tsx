@@ -5,7 +5,6 @@ import { motion, useReducedMotion } from 'framer-motion'
 import { Account } from '@/types'
 import { BankLogo } from '@/components/shared/BankLogo'
 import {
-  ACCOUNT_BALANCE_TEXT_CLASS,
   ACCOUNT_CARD_CC_SURFACE,
   ACCOUNT_CARD_INTERACTIVE_SURFACE,
   ACCOUNT_CARD_STANDARD_SURFACE,
@@ -51,7 +50,7 @@ function AccountCard({
     ACCOUNT_CARD_INTERACTIVE_SURFACE,
     isCC ? ACCOUNT_CARD_CC_SURFACE : ACCOUNT_CARD_STANDARD_SURFACE,
     onSelect
-      ? 'cursor-pointer focus-visible:outline-2 focus-visible:outline-emerald-500 focus-visible:outline-offset-2'
+      ? 'cursor-pointer'
       : 'cursor-default'
   )
 
@@ -93,17 +92,17 @@ function AccountCard({
               <span
                 className={cn(
                   'truncate text-sm font-semibold tracking-tight',
-                  isCC ? 'text-slate-100' : 'text-slate-900 dark:text-slate-100'
+                  isCC ? 'text-slate-100' : 'text-foreground'
                 )}
               >
                 {displayName}
               </span>
               <span
                 className={cn(
-                  'shrink-0 whitespace-nowrap rounded-full px-2 py-0.5 text-[10px] font-medium tracking-wide',
+                  'shrink-0 whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-medium',
                   isCC
                     ? 'bg-white/[0.08] text-slate-300 ring-1 ring-inset ring-white/10'
-                    : 'bg-slate-100/90 text-slate-600 ring-1 ring-inset ring-slate-900/[0.05] dark:bg-slate-800/90 dark:text-slate-300 dark:ring-white/[0.06]'
+                    : 'bg-surface-2 text-muted-foreground ring-1 ring-inset ring-border'
                 )}
               >
                 {typeLabel}
@@ -111,8 +110,8 @@ function AccountCard({
             </div>
             <p
               className={cn(
-                'mt-0.5 truncate tabular-nums text-[11px]',
-                isCC ? 'text-slate-400' : 'text-slate-500 dark:text-slate-400'
+                'mt-0.5 truncate text-xs tabular-nums',
+                isCC ? 'text-slate-400' : 'text-muted-foreground'
               )}
             >
               ID: {account.account_name}
@@ -120,15 +119,14 @@ function AccountCard({
             {/* Mobile: balance stacked under the identity so the name isn't squeezed */}
             <p
               className={cn(
-                ACCOUNT_BALANCE_TEXT_CLASS,
-                'sm:hidden mt-1 text-base leading-tight',
+                'mt-1 text-base font-semibold leading-tight tabular-nums sm:hidden',
                 isCC
                   ? isNegative
                     ? 'text-rose-300'
                     : 'text-slate-50'
                   : isNegative
-                    ? 'text-rose-600 dark:text-rose-400'
-                    : 'text-slate-950 dark:text-slate-50'
+                    ? 'text-expense'
+                    : 'text-foreground'
               )}
             >
               {formatRupiah(account.current_balance)}
@@ -149,15 +147,14 @@ function AccountCard({
           <div className="hidden sm:block">
             <p
               className={cn(
-                ACCOUNT_BALANCE_TEXT_CLASS,
-                'text-sm sm:text-base leading-tight whitespace-nowrap',
+                'whitespace-nowrap text-base font-semibold leading-tight tabular-nums',
                 isCC
                   ? isNegative
                     ? 'text-rose-300'
                     : 'text-slate-50'
                   : isNegative
-                    ? 'text-rose-600 dark:text-rose-400'
-                    : 'text-slate-950 dark:text-slate-50'
+                    ? 'text-expense'
+                    : 'text-foreground'
               )}
             >
               {formatRupiah(account.current_balance)}
@@ -182,7 +179,7 @@ function AccountCard({
                 '[@media(hover:hover)]:group-focus-visible:opacity-100 [@media(hover:hover)]:group-focus-visible:translate-x-0',
                 isCC
                   ? 'bg-white/[0.08] text-slate-300 group-hover:bg-white/[0.14] group-hover:text-white'
-                  : 'bg-slate-100 text-slate-500 group-hover:bg-emerald-50 group-hover:text-emerald-600 dark:bg-slate-800/90 dark:text-slate-400 dark:group-hover:bg-emerald-950/60 dark:group-hover:text-emerald-400'
+                  : 'bg-surface-2 text-muted-foreground group-hover:text-foreground'
               )}
             >
               <SlidersHorizontal className="h-3.5 w-3.5" />
@@ -228,28 +225,19 @@ export function AccountGroup({
   const totalBalance = filtered.reduce((sum, a) => sum + Number(a.current_balance || 0), 0)
 
   return (
-    <section className="bg-white dark:bg-[#111827] rounded-3xl border border-slate-200/90 dark:border-slate-800/90 shadow-[0_1px_3px_rgba(15,23,42,0.04)] dark:shadow-none overflow-hidden transition-colors">
-      <div className="px-5 py-3.5 border-b border-slate-100 dark:border-slate-800/80 bg-slate-50/70 dark:bg-slate-900/40 flex items-center justify-between gap-3">
-        <h3 className="text-slate-900 dark:text-slate-50 font-bold text-sm tracking-tight">{title}</h3>
-        <div className="flex items-center gap-2 shrink-0">
-          <span className="text-[11px] font-semibold tabular-nums text-slate-500 dark:text-slate-400">
-            {filtered.length} Akun
-          </span>
-          <span
-            className={cn(
-              'text-[11px] font-bold tabular-nums',
-              totalBalance < 0
-                ? 'text-rose-600 dark:text-rose-400'
-                : 'text-slate-700 dark:text-slate-200'
-            )}
-          >
+    <section className="overflow-hidden rounded-xl border border-border bg-card">
+      <div className="flex items-center justify-between gap-3 border-b border-border px-4 py-4 md:px-5">
+        <h2 className="text-base font-semibold text-foreground">{title}</h2>
+        <div className="flex shrink-0 items-center gap-2 text-sm tabular-nums">
+          <span className="text-muted-foreground">{filtered.length} akun</span>
+          <span className={cn('font-semibold', totalBalance < 0 ? 'text-expense' : 'text-foreground')}>
             {formatRupiahCompact(totalBalance)}
           </span>
           {onAddAccount && (
             <button
               type="button"
               onClick={onAddAccount}
-              className="inline-flex items-center gap-1 rounded-full bg-slate-200/70 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 px-2.5 py-1 text-[11px] font-semibold text-slate-700 dark:text-slate-200 transition-colors focus-visible:outline-2 focus-visible:outline-emerald-500 focus-visible:outline-offset-2"
+              className="inline-flex items-center gap-1 rounded-lg bg-surface-2 px-2.5 py-1 text-xs font-semibold text-foreground transition-colors hover:bg-accent"
             >
               <Plus className="h-3 w-3" aria-hidden="true" />
               <span>Tambah</span>

@@ -2,12 +2,24 @@
 
 import { useMemo } from 'react'
 import Link from 'next/link'
-import { ArrowRight, Plus, ReceiptText } from 'lucide-react'
+import { ReceiptText } from 'lucide-react'
 import { useRecurringBills } from '@/hooks/useRecurringBills'
-import { BillCard } from '@/components/bills/BillCard'
+import { getDueBadgeMeta } from '@/components/bills/BillCard'
+import { ProviderLogo } from '@/components/bills/ProviderLogo'
+import { EmptyState, ErrorBanner } from '@/components/shared/StateFeedback'
+import { Skeleton } from '@/components/ui/skeleton'
+import { formatRupiah } from '@/lib/formatters'
+import { cn } from '@/lib/utils'
+import type { BillWithMeta } from '@/types'
+
+function dueTone(bill: BillWithMeta): string {
+  if (bill.isOverdue) return 'font-medium text-expense'
+  if (bill.daysUntilDue <= 7) return 'font-medium text-warning'
+  return 'text-muted-foreground'
+}
 
 export function UpcomingBillsCard() {
-  const { bills, loading } = useRecurringBills()
+  const { bills, loading, error, refetch } = useRecurringBills()
 
   const upcoming = useMemo(() => {
     return bills
@@ -17,67 +29,69 @@ export function UpcomingBillsCard() {
   }, [bills])
 
   return (
-    <section className="bg-white dark:bg-[#111827] rounded-3xl p-5 border border-slate-200 dark:border-slate-800 shadow-sm space-y-4 transition-colors">
-      {/* Header */}
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-2">
-          <div className="h-7 w-7 rounded-xl bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 flex items-center justify-center">
-            <ReceiptText className="h-4 w-4" aria-hidden="true" />
-          </div>
-          <h2 className="text-slate-900 dark:text-slate-50 font-bold text-sm tracking-tight">
-            Tagihan Terdekat
-          </h2>
-        </div>
-
-        {!loading && upcoming.length > 0 && (
-          <span className="text-[11px] font-semibold tabular-nums text-slate-500 dark:text-slate-400">
-            Top {upcoming.length} aktif
-          </span>
-        )}
+    <section
+      aria-labelledby="bills-title"
+      className="h-full overflow-hidden rounded-xl border border-border bg-card"
+    >
+      <div className="flex items-center justify-between gap-3 px-4 pb-2 pt-4 md:px-5 md:pt-5">
+        <h2 id="bills-title" className="text-base font-semibold text-foreground">
+          Tagihan terdekat
+        </h2>
+        <Link
+          href="/bills"
+          className="-my-2 rounded-lg py-3 text-sm font-semibold text-primary hover:underline"
+        >
+          Lihat semua<span className="sr-only"> tagihan</span>
+        </Link>
       </div>
 
-      {/* Content */}
       {loading ? (
-        <div className="space-y-2.5">
-          {[1, 2].map((i) => (
-            <div
-              key={i}
-              className="h-14 rounded-2xl bg-slate-100 dark:bg-slate-800/70 animate-pulse"
-            />
+        <div className="divide-y divide-border" aria-busy="true" aria-label="Memuat tagihan">
+          {[0, 1, 2].map((i) => (
+            <div key={i} className="flex items-center gap-3 px-4 py-3 md:px-5">
+              <Skeleton className="h-9 w-9 shrink-0 rounded-lg" />
+              <Skeleton className="h-4 flex-1" />
+              <Skeleton className="h-4 w-20" />
+            </div>
           ))}
+        </div>
+      ) : error ? (
+        <div className="px-4 pb-4 pt-2 md:px-5 md:pb-5">
+          <ErrorBanner title="Gagal memuat tagihan" message={error} onRetry={refetch} />
         </div>
       ) : upcoming.length === 0 ? (
-        <div className="py-3 px-4 rounded-2xl bg-slate-50 dark:bg-slate-900/50 border border-slate-200/70 dark:border-slate-800 flex items-center justify-between gap-3">
-          <p className="text-xs text-slate-500 dark:text-slate-400">
-            Belum ada tagihan aktif terdekat.
-          </p>
-          <Link
-            href="/bills"
-            className="inline-flex items-center gap-1 text-xs font-bold text-emerald-600 dark:text-emerald-400 hover:underline shrink-0"
-          >
-            <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>Tambah tagihan</span>
-          </Link>
-        </div>
+        <EmptyState
+          icon={ReceiptText}
+          title="Belum ada tagihan aktif"
+          description="Catat tagihan rutin supaya jatuh temponya ikut diperhitungkan."
+          action={
+            <Link href="/bills" className="rounded-lg text-sm font-semibold text-primary hover:underline">
+              Tambah tagihan
+            </Link>
+          }
+        />
       ) : (
-        <div className="space-y-2">
+        <ul className="divide-y divide-border">
           {upcoming.map((bill) => (
-            <BillCard key={bill.id} bill={bill} compact href="/bills" />
+            <li key={bill.id}>
+              <Link
+                href="/bills"
+                className="flex items-center gap-3 px-4 py-3 transition-colors hover:bg-surface-2 focus-visible:-outline-offset-2 md:px-5"
+              >
+                <ProviderLogo provider={bill.provider} label={bill.name} size="sm" />
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-sm font-medium text-foreground">{bill.name}</span>
+                  <span className={cn('block text-xs tabular-nums', dueTone(bill))}>
+                    {getDueBadgeMeta(bill).label}
+                  </span>
+                </span>
+                <span className="shrink-0 text-sm font-semibold tabular-nums text-foreground">
+                  {formatRupiah(bill.amount)}
+                </span>
+              </Link>
+            </li>
           ))}
-        </div>
-      )}
-
-      {/* Footer link when items exist */}
-      {!loading && upcoming.length > 0 && (
-        <div className="pt-2 border-t border-slate-100 dark:border-slate-800/80 flex justify-end">
-          <Link
-            href="/bills"
-            className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-600 dark:text-emerald-400 hover:underline transition-colors"
-          >
-            <span>Lihat semua</span>
-            <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-          </Link>
-        </div>
+        </ul>
       )}
     </section>
   )

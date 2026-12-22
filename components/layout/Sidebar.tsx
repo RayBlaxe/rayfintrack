@@ -1,118 +1,107 @@
 'use client'
 
+import { useId } from 'react'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
-import {
-  LayoutDashboard,
-  ArrowLeftRight,
-  PieChart,
-  Wallet,
-  Target,
-  Camera,
-  Bot,
-  User,
-  Lightbulb,
-  FolderTree,
-  Brain,
-  ReceiptText,
-  Plus,
-} from 'lucide-react'
+import { Plus, Wallet } from 'lucide-react'
 import { cn } from '@/lib/utils'
+import { Button } from '@/components/ui/button'
 import { ThemeToggle } from '@/components/shared/ThemeToggle'
+import {
+  ACCOUNT_NAV_GROUP,
+  NAV_GROUPS,
+  SCANNER_NAV_ITEM,
+  isNavItemActive,
+  type NavGroup,
+  type NavItem,
+} from './navItems'
 
-export const APP_NAV_ITEMS = [
-  { href: '/', label: 'Dashboard', icon: LayoutDashboard },
-  { href: '/wallets', label: 'Dompet & Aset', icon: Wallet },
-  { href: '/transactions', label: 'Transaksi', icon: ArrowLeftRight },
-  { href: '/budgets', label: 'Budget', icon: PieChart },
-  { href: '/bills', label: 'Langganan & Tagihan', icon: ReceiptText },
-  { href: '/insights', label: 'Financial Insights', icon: Lightbulb },
-  { href: '/goals', label: 'Target Finansial', icon: Target },
-  { href: '/scanner', label: 'Scan Struk', icon: Camera },
-  { href: '/advisor', label: 'AI Advisor', icon: Bot },
-  { href: '/settings/categories', label: 'Kategori Kustom', icon: FolderTree },
-  { href: '/settings/ai-rules', label: 'Aturan AI Personal', icon: Brain },
-  { href: '/profile', label: 'Profil Saya', icon: User },
-] as const
-
-/**
- * Desktop-only (lg+) sidebar. Hidden on mobile/tablet, where the floating dock
- * serves as the primary navigation.
- */
 interface SidebarProps {
-  onAddTransaction?: () => void
+  onAddTransaction: () => void
 }
 
+function SidebarLink({ item, pathname }: { item: NavItem; pathname: string }) {
+  const active = isNavItemActive(pathname, item.href)
+  const Icon = item.icon
+  return (
+    <Link
+      href={item.href}
+      aria-current={active ? 'page' : undefined}
+      className={cn(
+        'flex h-9 items-center gap-3 rounded-lg px-3 text-sm transition-colors',
+        active
+          ? 'bg-surface-2 font-semibold text-foreground'
+          : 'font-medium text-muted-foreground hover:bg-surface-2 hover:text-foreground'
+      )}
+    >
+      <Icon
+        className={cn('h-4 w-4 shrink-0', active ? 'text-primary' : 'text-muted-foreground')}
+        aria-hidden="true"
+      />
+      <span className="truncate">{item.label}</span>
+    </Link>
+  )
+}
+
+function SidebarGroup({ group, pathname }: { group: NavGroup; pathname: string }) {
+  const headingId = useId()
+  return (
+    <div>
+      <p id={headingId} className="px-3 pb-1 text-xs font-medium text-muted-foreground">
+        {group.label}
+      </p>
+      <ul aria-labelledby={headingId} className="space-y-0.5">
+        {group.items.map((item) => (
+          <li key={item.href}>
+            <SidebarLink item={item} pathname={pathname} />
+          </li>
+        ))}
+      </ul>
+    </div>
+  )
+}
+
+/** Desktop-only (lg+) navigation. Below lg the MobileDock takes over. */
 export function Sidebar({ onAddTransaction }: SidebarProps) {
   const pathname = usePathname()
 
   return (
-    <aside
-      aria-label="Navigasi utama"
-      className="hidden lg:flex flex-col fixed left-0 top-0 bottom-0 z-40 w-56 bg-white dark:bg-[#111827] border-r border-slate-200 dark:border-slate-800 transition-colors"
-    >
-      {/* Brand */}
-      <div className="flex items-center gap-2.5 px-5 py-5 border-b border-slate-100 dark:border-slate-800/80">
-        <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-600 dark:bg-emerald-500 shadow-sm shadow-emerald-500/20">
-          <Wallet className="h-5 w-5 text-white dark:text-slate-950" />
-        </div>
-        <div>
-          <span className="font-bold text-lg text-slate-900 dark:text-slate-50 tracking-tight">RayFin</span>
-          <p className="text-[10px] text-slate-500 dark:text-slate-400 font-medium -mt-1">Wealth & Expense</p>
-        </div>
+    <aside className="fixed inset-y-0 left-0 z-40 hidden w-56 flex-col border-r border-border bg-card lg:flex">
+      <Link href="/" className="mx-3 mt-4 flex h-10 items-center gap-2.5 rounded-lg px-2">
+        <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-primary text-primary-foreground">
+          <Wallet className="h-4 w-4" aria-hidden="true" />
+        </span>
+        <span className="text-base font-semibold tracking-tight text-foreground">RayFin</span>
+      </Link>
+
+      <div className="space-y-0.5 px-3 pt-4">
+        <Button
+          type="button"
+          onClick={onAddTransaction}
+          title="Catat transaksi baru (N)"
+          className="mb-1 w-full justify-start rounded-lg px-3 shadow-none"
+        >
+          <Plus className="h-4 w-4" aria-hidden="true" />
+          <span>Catat transaksi</span>
+          <kbd className="ml-auto font-sans text-xs font-medium opacity-80">N</kbd>
+        </Button>
+        <SidebarLink item={SCANNER_NAV_ITEM} pathname={pathname} />
       </div>
 
-      {/* Quick-add CTA */}
-      {onAddTransaction && (
-        <div className="px-3 pt-3">
-          <button
-            type="button"
-            onClick={onAddTransaction}
-            title="Catat transaksi baru (N)"
-            className="w-full flex items-center justify-center gap-2 px-3 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold shadow-sm shadow-emerald-500/20 transition-all active:scale-95"
-          >
-            <Plus className="h-4 w-4" strokeWidth={2.75} />
-            <span>Catat Transaksi</span>
-            <kbd className="ml-auto text-[10px] font-semibold bg-white/20 rounded-md px-1.5 py-0.5 leading-none">N</kbd>
-          </button>
+      <nav aria-label="Navigasi utama" className="flex min-h-0 flex-1 flex-col overflow-y-auto">
+        <div className="space-y-5 px-3 py-5">
+          {NAV_GROUPS.map((group) => (
+            <SidebarGroup key={group.label} group={group} pathname={pathname} />
+          ))}
         </div>
-      )}
-
-      {/* Navigation */}
-      <nav className="flex-1 p-3 space-y-0.5 overflow-y-auto">
-        {APP_NAV_ITEMS.map(({ href, label, icon: Icon }) => {
-          const active = pathname === href || (href !== '/' && pathname.startsWith(`${href}/`))
-          return (
-            <Link
-              key={href}
-              href={href}
-              aria-current={active ? 'page' : undefined}
-              className={cn(
-                'flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-all',
-                active
-                  ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 font-semibold'
-                  : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800/60 hover:text-slate-900 dark:hover:text-slate-100'
-              )}
-            >
-              <Icon
-                className={cn(
-                  'h-4 w-4 shrink-0',
-                  active ? 'text-emerald-600 dark:text-emerald-400' : 'text-slate-400 dark:text-slate-500'
-                )}
-              />
-              <span>{label}</span>
-            </Link>
-          )
-        })}
+        <div className="mt-auto border-t border-border px-3 py-4">
+          <SidebarGroup group={ACCOUNT_NAV_GROUP} pathname={pathname} />
+        </div>
       </nav>
 
-      {/* Footer with Theme Switcher */}
-      <div className="p-4 border-t border-slate-100 dark:border-slate-800/80 flex flex-col gap-3">
-        <div className="flex items-center justify-between">
-          <span className="text-xs font-medium text-slate-500 dark:text-slate-400">Tampilan</span>
-          <ThemeToggle size="sm" showLabel />
-        </div>
-        <p className="text-[11px] text-slate-400 dark:text-slate-500 text-center">RayFin Personal Finance</p>
+      <div className="flex items-center justify-between border-t border-border px-6 py-3">
+        <span className="text-xs text-muted-foreground">Tampilan</span>
+        <ThemeToggle size="sm" showLabel />
       </div>
     </aside>
   )

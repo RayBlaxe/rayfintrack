@@ -1,10 +1,13 @@
 'use client'
 
 import { useState, useMemo } from 'react'
-import { useTheme } from 'next-themes'
 import Link from 'next/link'
+import { HealthScore } from '@/components/dashboard/HealthScore'
+import { PageHeader } from '@/components/shared/PageHeader'
 import { ErrorBanner, ProfileStatsSkeleton } from '@/components/shared/StateFeedback'
 import { ThemeToggle } from '@/components/shared/ThemeToggle'
+import { Button } from '@/components/ui/button'
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { useAuth } from '@/context/AuthContext'
 import { useAccounts } from '@/hooks/useAccounts'
 import { useTransactions } from '@/hooks/useTransactions'
@@ -20,22 +23,26 @@ import { usePersonalDebtTotal } from '@/hooks/usePersonalDebtTotal'
 import { clearLocalUserData, LOCAL_DAILY_SETTINGS_PREFIX } from '@/lib/userSettings'
 import { resolveExpenseBucket, type CategoryBucket } from '@/lib/categoryBuckets'
 import { formatRupiahCompact } from '@/lib/formatters'
-import {
-  LogOut,
-  ShieldCheck,
-  Lock,
-  Loader2,
-  FolderTree,
-  Brain,
-  HelpCircle,
-  X,
-  CheckCircle2,
-  ChevronRight,
-  Activity,
-  Trash2,
-  AlertTriangle,
-} from 'lucide-react'
+import { Brain, ChevronRight, FolderTree, Loader2, LogOut, Trash2 } from 'lucide-react'
 import { getSupabaseClient } from '@/lib/supabase/client'
+
+const INPUT_CLASS =
+  'h-11 w-full rounded-lg border border-input bg-card px-3 text-base text-foreground placeholder:text-muted-foreground md:text-sm'
+
+const SETTINGS_LINKS = [
+  {
+    href: '/settings/categories',
+    icon: FolderTree,
+    title: 'Kategori & subkategori',
+    description: 'Tambah, ubah nama, emoji, dan kategori kustom',
+  },
+  {
+    href: '/settings/ai-rules',
+    icon: Brain,
+    title: 'Aturan AI Advisor',
+    description: 'Atur preferensi dan kebiasaan AI dalam mencatat keuangan',
+  },
+]
 
 export default function ProfilePage() {
   const { user, logout } = useAuth()
@@ -65,13 +72,11 @@ export default function ProfilePage() {
   const statsError = accountsError || assetsError || transactionsError || budgetsError
 
   // Password state
-  const [oldPassword, setOldPassword] = useState('')
   const [newPassword, setNewPassword] = useState('')
   const [confirmNewPassword, setConfirmNewPassword] = useState('')
   const [pwdLoading, setPwdLoading] = useState(false)
   const [pwdSuccess, setPwdSuccess] = useState('')
   const [pwdError, setPwdError] = useState('')
-  const [showFormulaModal, setShowFormulaModal] = useState(false)
 
   // Delete account state
   const [showDeleteModal, setShowDeleteModal] = useState(false)
@@ -145,14 +150,21 @@ export default function ProfilePage() {
     historicalAvgExpense,
   ])
 
-  const score = healthResult.score
-  const scoreColor = healthResult.color
-  const scoreLabel = healthResult.label
-  const scoreBg = healthResult.bg
-
-  const totalTxn = transactions.length
   // Runway only from complete past months — never the partial current month.
   const runway = hasExpenseHistory ? metrics.liquidAssets / historicalAvgExpense : null
+
+  const stats = [
+    { label: 'Transaksi bulan ini', value: String(transactions.length) },
+    {
+      label: 'Sisa tabungan',
+      value: formatRupiahCompact(Math.max(metrics.totalIncomeThisMonth - metrics.totalExpenseThisMonth, 0)),
+    },
+    { label: 'Kekayaan bersih', value: formatRupiahCompact(metrics.netWorth) },
+    { label: 'Runway likuid', value: runway === null ? 'Butuh data' : `${runway.toFixed(1)} bulan` },
+  ]
+
+  const deleteConfirmed =
+    deleteConfirmationInput.trim().toLowerCase() === displayName.trim().toLowerCase()
 
   const handleUpdatePassword = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -179,7 +191,6 @@ export default function ProfilePage() {
       if (error) throw error
 
       setPwdSuccess('Password berhasil diperbarui! Gunakan password baru saat login berikutnya.')
-      setOldPassword('')
       setNewPassword('')
       setConfirmNewPassword('')
     } catch (err: any) {
@@ -191,7 +202,7 @@ export default function ProfilePage() {
 
   const handleDeleteAccount = async (e: React.FormEvent) => {
     e.preventDefault()
-    if (deleteConfirmationInput.trim().toLowerCase() !== displayName.trim().toLowerCase()) {
+    if (!deleteConfirmed) {
       setDeleteError(`Ketik "${displayName}" secara persis untuk konfirmasi`)
       return
     }
@@ -224,421 +235,223 @@ export default function ProfilePage() {
 
   return (
     <RealtimeProvider>
-      <div className="flex flex-col gap-5 pb-12">
-        {/* Header */}
-        <div className="px-5 pt-8 pb-2 flex items-center justify-between">
-          <div>
-            <h1 className="text-slate-900 dark:text-slate-50 text-2xl font-black tracking-tight">Profil & Akun</h1>
-            <p className="text-slate-500 dark:text-slate-400 text-xs mt-0.5">Kelola kredensial dan preferensi sistem</p>
-          </div>
-          <ThemeToggle size="md" />
-        </div>
+      <div className="flex flex-col gap-6">
+        <PageHeader title="Profil & akun" description="Kelola akun, keamanan, dan preferensi" />
 
-        {/* Avatar + name */}
-        <div className="flex flex-col items-center px-5 pb-2">
-          <div className="h-20 w-20 rounded-3xl bg-emerald-500/10 dark:bg-emerald-950/40 border border-emerald-500/25 flex items-center justify-center mb-3 shadow-md">
-            <span className="text-3xl font-black text-emerald-700 dark:text-emerald-400">{initials}</span>
-          </div>
-          <h2 className="text-slate-900 dark:text-slate-50 text-xl font-bold tracking-tight">{displayName}</h2>
-          <div className="flex items-center gap-1.5 mt-1 text-slate-500 dark:text-slate-400 text-xs">
-            <ShieldCheck className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
-            <span>Akun Aktif • {email}</span>
+        {/* Identity */}
+        <div className="flex items-center gap-4">
+          <span
+            aria-hidden="true"
+            className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-primary/10 text-lg font-semibold text-primary"
+          >
+            {initials}
+          </span>
+          <div className="min-w-0">
+            <h2 className="truncate text-base font-semibold text-foreground">{displayName}</h2>
+            <p className="truncate text-sm text-muted-foreground">{email}</p>
           </div>
         </div>
 
         {statsError && (
-          <div className="px-5">
-            <ErrorBanner
-              message={statsError}
-              onRetry={() => {
-                refetchAccounts()
-                refetchAssets()
-                refetchTransactions()
-                refetchBudgets()
-              }}
-            />
-          </div>
+          <ErrorBanner
+            message={statsError}
+            onRetry={() => {
+              refetchAccounts()
+              refetchAssets()
+              refetchTransactions()
+              refetchBudgets()
+            }}
+          />
         )}
 
         {statsLoading ? (
           <ProfileStatsSkeleton />
         ) : (
-        <>
-        {/* Health Score Gauge (Unified with Dashboard) */}
-        <div className="mx-5 bg-white dark:bg-[#111827] rounded-3xl p-5 border border-slate-200 dark:border-slate-800 shadow-sm flex items-center justify-between">
-          <div className="flex items-center gap-4">
-            <div className="relative flex-shrink-0">
-              <svg width="76" height="76" viewBox="0 0 80 80" className="-rotate-90">
-                <circle
-                  cx="40"
-                  cy="40"
-                  r="32"
-                  fill="none"
-                  stroke="currentColor"
-                  className="text-slate-200 dark:text-slate-800"
-                  strokeWidth="7"
-                  strokeDasharray="150 201"
-                />
-                <circle
-                  cx="40" cy="40" r="32"
-                  fill="none"
-                  stroke={scoreColor}
-                  strokeWidth="7"
-                  strokeLinecap="round"
-                  strokeDasharray="201"
-                  strokeDashoffset={201 - (score / 100) * 150}
-                />
-              </svg>
-              <div className="absolute inset-0 flex flex-col items-center justify-center">
-                <span className="text-slate-900 dark:text-slate-50 text-lg font-black">{score}</span>
-              </div>
-            </div>
-            <div>
-              <div className="flex items-center gap-1.5">
-                <p className="text-slate-500 dark:text-slate-400 text-xs font-semibold">Financial Health Score</p>
-                <button
-                  type="button"
-                  onClick={() => setShowFormulaModal(true)}
-                  className="text-slate-400 hover:text-emerald-500 transition-colors"
-                >
-                  <HelpCircle className="h-3.5 w-3.5" />
-                </button>
-              </div>
-              <div
-                className="inline-block px-2.5 py-0.5 rounded-full text-[11px] font-bold mt-1 mb-1"
-                style={{ color: scoreColor, backgroundColor: scoreBg }}
-              >
-                {scoreLabel}
-              </div>
-              <p className="text-slate-600 dark:text-slate-400 text-[11px]">
-                {score === 0 && scoreLabel === 'BELUM ADA DATA'
-                  ? 'Mulai catat transaksi untuk menganalisis skor'
-                  : `Disiplin ${healthResult.breakdown.budgetAdherenceScore}/35 pt • Runway ${healthResult.breakdown.liquidityScore}/30 pt`}
-              </p>
-            </div>
-          </div>
+          <>
+            {/* Same card and same score as the dashboard */}
+            <HealthScore result={healthResult} />
 
-          <button
-            type="button"
-            onClick={() => setShowFormulaModal(true)}
-            className="p-2 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 transition-colors"
-            title="Lihat rincian 4 pilar"
-          >
-            <ChevronRight className="h-4 w-4" />
-          </button>
-        </div>
-
-        {/* Stats Grid */}
-        <div className="px-5 grid grid-cols-2 gap-3">
-          <div className="bg-white dark:bg-[#111827] rounded-2xl p-4 border border-slate-200 dark:border-slate-800 shadow-sm">
-            <p className="text-slate-500 dark:text-slate-400 text-xs font-medium">Transaksi Bulan Ini</p>
-            <p className="text-slate-900 dark:text-slate-50 font-black text-2xl mt-0.5">{totalTxn}</p>
-          </div>
-          <div className="bg-white dark:bg-[#111827] rounded-2xl p-4 border border-slate-200 dark:border-slate-800 shadow-sm">
-            <p className="text-slate-500 dark:text-slate-400 text-xs font-medium">Sisa Tabungan</p>
-            <p className="text-emerald-600 dark:text-emerald-400 font-black text-xl mt-0.5">
-              {formatRupiahCompact(Math.max(metrics.totalIncomeThisMonth - metrics.totalExpenseThisMonth, 0))}
-            </p>
-          </div>
-          <div className="bg-white dark:bg-[#111827] rounded-2xl p-4 border border-slate-200 dark:border-slate-800 shadow-sm">
-            <p className="text-slate-500 dark:text-slate-400 text-xs font-medium">Net Worth</p>
-            <p className="text-slate-900 dark:text-slate-50 font-black text-lg mt-0.5">{formatRupiahCompact(metrics.netWorth)}</p>
-          </div>
-          <div className="bg-white dark:bg-[#111827] rounded-2xl p-4 border border-slate-200 dark:border-slate-800 shadow-sm">
-            <p className="text-slate-500 dark:text-slate-400 text-xs font-medium">Runway Likuid</p>
-            <p className="text-slate-900 dark:text-slate-50 font-black text-xl mt-0.5">
-              {runway === null ? (
-                <span className="text-sm font-bold text-slate-500 dark:text-slate-400">Butuh data historis</span>
-              ) : (
-                `${runway.toFixed(1)} bln`
-              )}
-            </p>
-          </div>
-        </div>
-
-        </>
+            <dl className="grid grid-cols-2 gap-5 rounded-xl border border-border bg-card p-4 md:grid-cols-4 md:p-5">
+              {stats.map((stat) => (
+                <div key={stat.label} className="min-w-0">
+                  <dt className="text-xs text-muted-foreground">{stat.label}</dt>
+                  <dd className="mt-1 truncate text-base font-semibold tabular-nums text-foreground">{stat.value}</dd>
+                </div>
+              ))}
+            </dl>
+          </>
         )}
 
-        {/* Feature Management Links */}
-        <div className="mx-5 bg-white dark:bg-[#111827] rounded-3xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden divide-y divide-slate-100 dark:divide-slate-800">
-          <Link
-            href="/settings/categories"
-            className="flex items-center justify-between p-4 hover:bg-slate-50 dark:hover:bg-slate-800/40 transition-colors"
-          >
-            <div className="flex items-center gap-3">
-              <div className="h-10 w-10 rounded-2xl bg-indigo-50 dark:bg-indigo-950/40 flex items-center justify-center text-indigo-600 dark:text-indigo-400">
-                <FolderTree className="h-5 w-5" />
-              </div>
+        {/* Settings */}
+        <section aria-labelledby="settings-title" className="overflow-hidden rounded-xl border border-border bg-card">
+          <h2 id="settings-title" className="px-4 py-4 text-base font-semibold text-foreground md:px-5">
+            Pengaturan
+          </h2>
+          <div className="divide-y divide-border border-t border-border">
+            {SETTINGS_LINKS.map(({ href, icon: Icon, title, description }) => (
+              <Link
+                key={href}
+                href={href}
+                className="flex items-center gap-3 px-4 py-4 transition-colors hover:bg-surface-2 focus-visible:-outline-offset-2 md:px-5"
+              >
+                <Icon className="h-5 w-5 shrink-0 text-muted-foreground" aria-hidden="true" />
+                <span className="min-w-0 flex-1">
+                  <span className="block text-sm font-medium text-foreground">{title}</span>
+                  <span className="block text-xs text-muted-foreground">{description}</span>
+                </span>
+                <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+              </Link>
+            ))}
+            <div className="flex items-center justify-between gap-3 px-4 py-4 md:px-5">
               <div>
-                <p className="text-slate-900 dark:text-slate-100 font-bold text-sm">Kelola Kategori & Subkategori</p>
-                <p className="text-slate-500 dark:text-slate-400 text-xs">Tambah, ubah nama, emoji, dan kategori kustom</p>
+                <p className="text-sm font-medium text-foreground">Tema tampilan</p>
+                <p className="text-xs text-muted-foreground">Mode terang atau gelap</p>
               </div>
+              <ThemeToggle size="lg" showLabel />
             </div>
-            <ChevronRight className="h-4 w-4 text-slate-400" />
-          </Link>
-
-          <Link
-            href="/settings/ai-rules"
-            className="flex items-center justify-between p-4 hover:bg-slate-50 dark:hover:bg-slate-800/40 transition-colors"
-          >
-            <div className="flex items-center gap-3">
-              <div className="h-10 w-10 rounded-2xl bg-amber-50 dark:bg-amber-950/40 flex items-center justify-center text-amber-600 dark:text-amber-400">
-                <Brain className="h-5 w-5" />
+            <div className="flex items-center justify-between gap-3 px-4 py-4 md:px-5">
+              <div className="min-w-0">
+                <p className="text-sm font-medium text-foreground">Sesi</p>
+                <p className="truncate text-xs text-muted-foreground">Login sebagai {displayName}</p>
               </div>
-              <div>
-                <p className="text-slate-900 dark:text-slate-100 font-bold text-sm">Aturan AI Advisor Personal</p>
-                <p className="text-slate-500 dark:text-slate-400 text-xs">Atur preferensi & kebiasaan AI dalam mencatat keuangan</p>
-              </div>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => logout()}
+                className="h-11 shrink-0 rounded-lg shadow-none"
+              >
+                <LogOut className="h-4 w-4" aria-hidden="true" />
+                Keluar
+              </Button>
             </div>
-            <ChevronRight className="h-4 w-4 text-slate-400" />
-          </Link>
-        </div>
-
-        {/* Change Password Card */}
-        <div className="mx-5 bg-white dark:bg-[#111827] rounded-3xl p-5 border border-slate-200 dark:border-slate-800 shadow-sm">
-          <div className="flex items-center gap-2 mb-4 pb-2 border-b border-slate-100 dark:border-slate-800">
-            <Lock className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
-            <h3 className="text-slate-900 dark:text-slate-50 font-bold text-sm">Keamanan & Ubah Password</h3>
           </div>
+        </section>
 
-          <form onSubmit={handleUpdatePassword} className="space-y-3.5">
+        {/* Change password */}
+        <section
+          aria-labelledby="password-title"
+          className="rounded-xl border border-border bg-card p-4 md:p-5"
+        >
+          <h2 id="password-title" className="text-base font-semibold text-foreground">
+            Ubah password
+          </h2>
+          <form onSubmit={handleUpdatePassword} className="mt-4 space-y-4">
             <div>
-              <label className="text-xs font-semibold text-slate-700 dark:text-slate-300 block mb-1">
-                Password Baru
+              <label htmlFor="new-password" className="mb-1.5 block text-sm font-medium text-foreground">
+                Password baru
               </label>
               <input
+                id="new-password"
                 type="password"
+                autoComplete="new-password"
                 value={newPassword}
                 onChange={(e) => setNewPassword(e.target.value)}
                 placeholder="Minimal 6 karakter"
-                className="w-full h-11 px-3.5 bg-slate-50 dark:bg-slate-900/80 border border-slate-300 dark:border-slate-700 rounded-xl text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:border-emerald-600 dark:focus:border-emerald-400 font-medium"
+                className={INPUT_CLASS}
                 required
               />
             </div>
-
             <div>
-              <label className="text-xs font-semibold text-slate-700 dark:text-slate-300 block mb-1">
-                Konfirmasi Password Baru
+              <label htmlFor="confirm-password" className="mb-1.5 block text-sm font-medium text-foreground">
+                Konfirmasi password baru
               </label>
               <input
+                id="confirm-password"
                 type="password"
+                autoComplete="new-password"
                 value={confirmNewPassword}
                 onChange={(e) => setConfirmNewPassword(e.target.value)}
                 placeholder="Ulangi password baru"
-                className="w-full h-11 px-3.5 bg-slate-50 dark:bg-slate-900/80 border border-slate-300 dark:border-slate-700 rounded-xl text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:border-emerald-600 dark:focus:border-emerald-400 font-medium"
+                className={INPUT_CLASS}
                 required
               />
             </div>
 
-            {pwdError && <p className="text-[11px] font-semibold text-rose-600 dark:text-rose-400">{pwdError}</p>}
-            {pwdSuccess && <p className="text-[11px] font-semibold text-emerald-600 dark:text-emerald-400">{pwdSuccess}</p>}
+            {pwdError && <p role="alert" className="text-sm text-expense">{pwdError}</p>}
+            {pwdSuccess && <p role="status" className="text-sm text-income">{pwdSuccess}</p>}
 
-            <button
-              type="submit"
-              disabled={pwdLoading}
-              className="w-full h-11 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white dark:bg-emerald-500 dark:hover:bg-emerald-600 dark:text-slate-950 font-bold text-xs flex items-center justify-center gap-2 shadow-sm transition-all disabled:opacity-50"
-            >
-              {pwdLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Lock className="h-3.5 w-3.5" />}
-              <span>{pwdLoading ? 'Menyimpan Password...' : 'Simpan Password Baru'}</span>
-            </button>
+            <Button type="submit" disabled={pwdLoading} className="h-11 rounded-lg shadow-none">
+              {pwdLoading && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
+              {pwdLoading ? 'Menyimpan...' : 'Simpan password baru'}
+            </Button>
           </form>
-        </div>
+        </section>
 
-        {/* Settings & Logout */}
-        <div className="mx-5 bg-white dark:bg-[#111827] rounded-3xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden divide-y divide-slate-100 dark:divide-slate-800">
-          <div className="flex items-center justify-between p-4">
-            <div>
-              <p className="text-slate-900 dark:text-slate-50 text-sm font-semibold">Tema Tampilan</p>
-              <p className="text-slate-500 dark:text-slate-400 text-xs">Pilih mode Terang atau Gelap (WCAG AAA)</p>
-            </div>
-            <ThemeToggle size="md" showLabel />
-          </div>
-
-          <div className="flex items-center justify-between p-4">
-            <div>
-              <p className="text-slate-900 dark:text-slate-50 text-sm font-semibold">Sesi Pengguna</p>
-              <p className="text-slate-500 dark:text-slate-400 text-xs">
-                Login sebagai <span className="text-emerald-700 dark:text-emerald-400 font-semibold">{displayName}</span>
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={() => logout()}
-              className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 text-xs font-bold transition-colors"
-            >
-              <LogOut className="h-3.5 w-3.5" />
-              <span>Keluar</span>
-            </button>
-          </div>
-        </div>
-
-        {/* Danger Zone: Delete Account */}
-        <div className="mx-5 bg-red-50/50 dark:bg-red-950/20 rounded-3xl border border-red-200 dark:border-red-900/40 p-5 space-y-3 transition-colors">
-          <div className="flex items-center gap-2 text-red-700 dark:text-red-400">
-            <AlertTriangle className="h-4 w-4" />
-            <h3 className="font-bold text-sm">Zona Bahaya</h3>
-          </div>
-          <p className="text-xs text-red-600/90 dark:text-red-400/80 leading-relaxed">
-            Menghapus akun akan menghapus seluruh data transaksi, anggaran, aset, utang, dan riwayat AI kamu secara permanen dari server. Tindakan ini tidak dapat dibatalkan.
+        {/* Delete account */}
+        <section
+          aria-labelledby="danger-title"
+          className="rounded-xl border border-expense/40 bg-card p-4 md:p-5"
+        >
+          <h2 id="danger-title" className="text-base font-semibold text-foreground">
+            Hapus akun
+          </h2>
+          <p className="mt-1 text-sm text-muted-foreground">
+            Seluruh data transaksi, anggaran, aset, utang, dan riwayat AI kamu akan dihapus permanen dari server.
+            Tindakan ini tidak dapat dibatalkan.
           </p>
-          <button
+          <Button
             type="button"
+            variant="destructive"
             onClick={() => {
               setDeleteConfirmationInput('')
               setDeleteError('')
               setShowDeleteModal(true)
             }}
-            className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-red-600 hover:bg-red-700 text-white text-xs font-bold shadow-xs transition-all active:scale-95"
+            className="mt-4 h-11 rounded-lg shadow-none"
           >
-            <Trash2 className="h-3.5 w-3.5" />
-            <span>Hapus Akun Permanen</span>
-          </button>
-        </div>
-
-        {/* Delete Account Confirmation Modal */}
-        {showDeleteModal && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-xs">
-            <div className="bg-white dark:bg-[#111827] rounded-3xl p-6 max-w-sm w-full border border-red-300 dark:border-red-800 shadow-2xl space-y-4">
-              <div className="flex items-center justify-between pb-2 border-b border-slate-100 dark:border-slate-800">
-                <div className="flex items-center gap-2 text-red-600 dark:text-red-400">
-                  <AlertTriangle className="h-5 w-5" />
-                  <h3 className="font-bold text-base text-slate-900 dark:text-slate-50">Konfirmasi Hapus Akun</h3>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setShowDeleteModal(false)}
-                  className="p-1 rounded-full text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
-                >
-                  <X className="h-5 w-5" />
-                </button>
-              </div>
-
-              <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
-                Ketik username kamu <span className="font-bold font-mono text-red-600 dark:text-red-400">"{displayName}"</span> di bawah ini untuk mengonfirmasi penghapusan permanen akun ini:
-              </p>
-
-              <form onSubmit={handleDeleteAccount} className="space-y-3">
-                <input
-                  type="text"
-                  value={deleteConfirmationInput}
-                  onChange={(e) => {
-                    setDeleteConfirmationInput(e.target.value)
-                    if (deleteError) setDeleteError('')
-                  }}
-                  placeholder={`Ketik ${displayName}`}
-                  className="w-full h-11 px-3.5 bg-slate-50 dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-xl text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:border-red-500 font-mono font-bold"
-                  autoFocus
-                  required
-                />
-
-                {deleteError && (
-                  <p className="text-xs text-red-600 dark:text-red-400 font-semibold">{deleteError}</p>
-                )}
-
-                <div className="flex gap-2 pt-1">
-                  <button
-                    type="button"
-                    onClick={() => setShowDeleteModal(false)}
-                    className="flex-1 h-10 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 text-xs font-semibold transition-colors"
-                  >
-                    Batal
-                  </button>
-                  <button
-                    type="submit"
-                    disabled={deleteLoading || deleteConfirmationInput.trim().toLowerCase() !== displayName.trim().toLowerCase()}
-                    className="flex-1 h-10 rounded-xl bg-red-600 hover:bg-red-700 text-white text-xs font-bold flex items-center justify-center gap-1.5 transition-all disabled:opacity-40"
-                  >
-                    {deleteLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Trash2 className="h-3.5 w-3.5" />}
-                    <span>{deleteLoading ? 'Menghapus...' : 'Ya, Hapus Akun'}</span>
-                  </button>
-                </div>
-              </form>
-            </div>
-          </div>
-        )}
-
-        {/* Formula Modal */}
-        {showFormulaModal && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-xs">
-            <div className="bg-white dark:bg-[#0E1524] rounded-3xl p-6 max-w-md w-full border border-slate-200 dark:border-slate-800 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto">
-              <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800">
-                <div className="flex items-center gap-2">
-                  <Activity className="h-5 w-5 text-emerald-500" />
-                  <h3 className="font-bold text-base text-slate-900 dark:text-slate-50">Formula Financial Health</h3>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setShowFormulaModal(false)}
-                  className="p-1 rounded-full text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
-                >
-                  <X className="h-5 w-5" />
-                </button>
-              </div>
-
-              <div className="p-3 bg-emerald-50 dark:bg-emerald-950/30 rounded-2xl border border-emerald-200 dark:border-emerald-800">
-                <p className="text-xs text-emerald-800 dark:text-emerald-300 font-semibold">
-                  Skor Anda: {score} / 100 ({scoreLabel})
-                </p>
-                <p className="text-[11px] text-emerald-700 dark:text-emerald-400 mt-0.5">
-                  Nilai di dashboard dan profil sinkron 100% menggunakan 4 pilar perhitungan objektif.
-                </p>
-              </div>
-
-              <div className="space-y-3 text-xs">
-                <div className="p-3 rounded-2xl bg-slate-50 dark:bg-slate-900/80 border border-slate-200/80 dark:border-slate-800">
-                  <div className="flex justify-between font-bold text-slate-900 dark:text-slate-100 mb-1">
-                    <span>1. Disiplin Anggaran (50/30/20)</span>
-                    <span className="text-emerald-600 dark:text-emerald-400">{healthResult.breakdown.budgetAdherenceScore} / 35 Poin</span>
-                  </div>
-                  <p className="text-slate-500 dark:text-slate-400 leading-normal">
-                    Menilai alokasi pengeluaran bulanan: Needs (kebutuhan) ≤50% dan Wants (keinginan) ≤30% dari baseline.
-                  </p>
-                </div>
-
-                <div className="p-3 rounded-2xl bg-slate-50 dark:bg-slate-900/80 border border-slate-200/80 dark:border-slate-800">
-                  <div className="flex justify-between font-bold text-slate-900 dark:text-slate-100 mb-1">
-                    <span>2. Likuiditas & Runway Kas</span>
-                    <span className="text-teal-600 dark:text-teal-400">{healthResult.breakdown.liquidityScore} / 30 Poin</span>
-                  </div>
-                  <p className="text-slate-500 dark:text-slate-400 leading-normal">
-                    Mengukur ketahanan kas likuid: ≥6 bulan (30 pt), ≥3 bulan (24 pt), ≥1 bulan (18 pt).
-                  </p>
-                </div>
-
-                <div className="p-3 rounded-2xl bg-slate-50 dark:bg-slate-900/80 border border-slate-200/80 dark:border-slate-800">
-                  <div className="flex justify-between font-bold text-slate-900 dark:text-slate-100 mb-1">
-                    <span>3. Rasio Beban Utang</span>
-                    <span className="text-amber-600 dark:text-amber-400">{healthResult.breakdown.liabilityScore} / 20 Poin</span>
-                  </div>
-                  <p className="text-slate-500 dark:text-slate-400 leading-normal">
-                    Rasio kartu kredit & utang perorangan terhadap 3x baseline: ≤20% (20 pt), ≤50% (16 pt), ≤80% (11 pt), &gt;80% (6 pt).
-                  </p>
-                </div>
-
-                <div className="p-3 rounded-2xl bg-slate-50 dark:bg-slate-900/80 border border-slate-200/80 dark:border-slate-800">
-                  <div className="flex justify-between font-bold text-slate-900 dark:text-slate-100 mb-1">
-                    <span>4. Aset & Tabungan</span>
-                    <span className="text-blue-600 dark:text-blue-400">{healthResult.breakdown.savingsScore} / 15 Poin</span>
-                  </div>
-                  <p className="text-slate-500 dark:text-slate-400 leading-normal">
-                    Total aset aktif di luar saldo rekening dibanding baseline: ≥2x (15 pt), ≥1x (12 pt), &lt;1x (8 pt), belum ada (4 pt).
-                  </p>
-                </div>
-              </div>
-
-              <div className="pt-2">
-                <button
-                  type="button"
-                  onClick={() => setShowFormulaModal(false)}
-                  className="w-full py-2.5 rounded-xl bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-950 font-bold text-xs"
-                >
-                  Tutup
-                </button>
-              </div>
-            </div>
-          </div>
-        )}
+            <Trash2 className="h-4 w-4" aria-hidden="true" />
+            Hapus akun permanen
+          </Button>
+        </section>
       </div>
+
+      <Dialog open={showDeleteModal} onOpenChange={(next) => !deleteLoading && setShowDeleteModal(next)}>
+        <DialogContent className="w-[calc(100%-2rem)]">
+          <DialogHeader className="pr-10">
+            <DialogTitle>Hapus akun permanen?</DialogTitle>
+            <DialogDescription>
+              Ketik <span className="font-semibold text-foreground">{displayName}</span> untuk mengonfirmasi.
+            </DialogDescription>
+          </DialogHeader>
+          <form onSubmit={handleDeleteAccount} className="space-y-4">
+            <input
+              type="text"
+              aria-label="Ketik username untuk konfirmasi"
+              autoComplete="off"
+              value={deleteConfirmationInput}
+              onChange={(e) => {
+                setDeleteConfirmationInput(e.target.value)
+                if (deleteError) setDeleteError('')
+              }}
+              placeholder={displayName}
+              className={INPUT_CLASS}
+              autoFocus
+              required
+            />
+            {deleteError && <p role="alert" className="text-sm text-expense">{deleteError}</p>}
+            <div className="flex justify-end gap-2">
+              <Button
+                type="button"
+                variant="ghost"
+                disabled={deleteLoading}
+                onClick={() => setShowDeleteModal(false)}
+                className="h-11"
+              >
+                Batal
+              </Button>
+              <Button
+                type="submit"
+                variant="destructive"
+                disabled={deleteLoading || !deleteConfirmed}
+                className="h-11 shadow-none"
+              >
+                {deleteLoading && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
+                {deleteLoading ? 'Menghapus...' : 'Ya, hapus akun'}
+              </Button>
+            </div>
+          </form>
+        </DialogContent>
+      </Dialog>
     </RealtimeProvider>
   )
 }

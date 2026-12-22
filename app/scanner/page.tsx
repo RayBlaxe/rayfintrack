@@ -10,6 +10,20 @@ import { triggerRefresh } from '@/lib/realtimeEvents'
 import { isCategoryAllowedForFlow } from '@/lib/categoryBuckets'
 import { useCategories } from '@/hooks/useCategories'
 import { useAccounts } from '@/hooks/useAccounts'
+import { PageHeader } from '@/components/shared/PageHeader'
+import { ErrorBanner } from '@/components/shared/StateFeedback'
+import { Button } from '@/components/ui/button'
+
+const LABEL_CLASS = 'mb-1.5 block text-sm font-medium text-foreground'
+/** Text size and horizontal padding are set per field. */
+const FIELD_CLASS =
+  'h-11 w-full rounded-lg border border-input bg-card pr-3 text-foreground placeholder:text-muted-foreground disabled:opacity-60'
+
+const CONFIDENCE_META: Record<string, { label: string; className: string }> = {
+  HIGH: { label: 'Keyakinan tinggi', className: 'text-income' },
+  MEDIUM: { label: 'Keyakinan sedang', className: 'text-warning' },
+  LOW: { label: 'Keyakinan rendah', className: 'text-expense' },
+}
 
 function getTodayWib(): string {
   return new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Jakarta' })
@@ -241,16 +255,11 @@ export default function ScannerPage() {
     target?.click()
   }
 
-  const confidenceColor = result?.confidence === 'HIGH' ? '#CCFF00'
-    : result?.confidence === 'MEDIUM' ? '#FFB547' : '#FF85A1'
+  const confidence = CONFIDENCE_META[result?.confidence ?? 'LOW'] ?? CONFIDENCE_META.LOW
 
   return (
-    <div className="flex flex-col gap-5 pb-8">
-      {/* Header */}
-      <div className="px-5 pt-8 pb-2">
-        <h1 className="text-slate-900 dark:text-slate-50 text-2xl font-black tracking-tight">Scan Struk</h1>
-        <p className="text-slate-500 dark:text-slate-400 text-sm mt-1">Foto kamera langsung atau upload dari galeri</p>
-      </div>
+    <div className="flex flex-col gap-6">
+      <PageHeader title="Scan struk" description="Foto langsung atau pilih dari galeri" />
 
       {/* Camera input (direct camera capture) */}
       <input
@@ -272,73 +281,64 @@ export default function ScannerPage() {
       />
 
       {/* Preview + scan area */}
-      <div className="px-5">
-        {!preview ? (
-          <div className="space-y-4">
-            <div className="w-full aspect-[4/3] rounded-3xl border-2 border-dashed border-slate-300 dark:border-slate-700 bg-white dark:bg-[#111827] flex flex-col items-center justify-center gap-4 p-6 text-center">
-              <div className="h-16 w-16 rounded-2xl bg-emerald-50 dark:bg-emerald-950/40 flex items-center justify-center border border-emerald-200/50 dark:border-emerald-800/50">
-                <Camera className="h-8 w-8 text-emerald-600 dark:text-emerald-400" />
-              </div>
-              <div>
-                <p className="text-slate-900 dark:text-slate-100 font-bold text-base">Scan Struk Pembelian</p>
-                <p className="text-slate-500 dark:text-slate-400 text-xs mt-1">Pilih ambil foto kamera langsung atau ambil dari galeri HP / file</p>
-              </div>
-
-              {/* Dual Action Buttons */}
-              <div className="grid grid-cols-2 gap-3 w-full max-w-xs mt-2">
-                <motion.button
-                  whileTap={{ scale: 0.97 }}
-                  type="button"
-                  onClick={() => {
-                    lastPickerRef.current = 'camera'
-                    cameraInputRef.current?.click()
-                  }}
-                  className="flex items-center justify-center gap-2 py-3 px-3 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow-md transition-colors"
-                >
-                  <Camera className="h-4 w-4" />
-                  <span>Ambil Foto</span>
-                </motion.button>
-
-                <motion.button
-                  whileTap={{ scale: 0.97 }}
-                  type="button"
-                  onClick={() => {
-                    lastPickerRef.current = 'gallery'
-                    galleryInputRef.current?.click()
-                  }}
-                  className="flex items-center justify-center gap-2 py-3 px-3 rounded-2xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-900 dark:text-slate-100 font-bold text-xs border border-slate-200 dark:border-slate-700 transition-colors"
-                >
-                  <ImageIcon className="h-4 w-4 text-emerald-500" />
-                  <span>Pilih Galeri</span>
-                </motion.button>
-              </div>
-            </div>
+      {!preview ? (
+        <div className="flex aspect-[4/3] max-h-96 w-full flex-col items-center justify-center gap-4 rounded-xl border border-dashed border-input bg-card p-6 text-center">
+          <Camera className="h-8 w-8 text-muted-foreground" aria-hidden="true" />
+          <div>
+            <p className="text-base font-semibold text-foreground">Belum ada foto struk</p>
+            <p className="mt-1 text-sm text-muted-foreground">Pastikan total belanja terbaca jelas</p>
           </div>
-        ) : (
-          <div className="relative w-full aspect-[4/3] rounded-3xl overflow-hidden border border-slate-200 dark:border-slate-800">
-            <img src={preview} alt="Preview" className="w-full h-full object-cover" />
-            <button
-              onClick={reset}
-              className="absolute top-3 right-3 h-9 w-9 rounded-full bg-slate-900/80 hover:bg-slate-900 text-white flex items-center justify-center transition-colors shadow-lg"
+
+          <div className="mt-2 grid w-full max-w-xs grid-cols-2 gap-3">
+            <Button
+              type="button"
+              onClick={() => {
+                lastPickerRef.current = 'camera'
+                cameraInputRef.current?.click()
+              }}
+              className="h-11 rounded-lg shadow-none"
             >
-              <RefreshCw className="h-4 w-4" />
-            </button>
-            {scanning && (
-              <div className="absolute inset-0 bg-slate-950/70 backdrop-blur-xs flex flex-col items-center justify-center gap-3">
-                <Loader2 className="h-10 w-10 text-emerald-400 animate-spin" />
-                <p className="text-white font-bold text-base">Menganalisis struk...</p>
-              </div>
-            )}
+              <Camera className="h-4 w-4" aria-hidden="true" />
+              Ambil foto
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => {
+                lastPickerRef.current = 'gallery'
+                galleryInputRef.current?.click()
+              }}
+              className="h-11 rounded-lg shadow-none"
+            >
+              <ImageIcon className="h-4 w-4" aria-hidden="true" />
+              Galeri
+            </Button>
           </div>
-        )}
-      </div>
-
-      {/* Error */}
-      {error && (
-        <div className="mx-5 bg-rose-50 dark:bg-rose-950/20 border border-rose-200 dark:border-rose-900/40 rounded-2xl p-4">
-          <p className="text-rose-700 dark:text-rose-400 text-sm font-medium">⚠️ {error}</p>
+        </div>
+      ) : (
+        <div className="relative aspect-[4/3] w-full overflow-hidden rounded-xl border border-border">
+          <img src={preview} alt="Foto struk" className="h-full w-full object-cover" />
+          <button
+            type="button"
+            onClick={reset}
+            aria-label="Hapus foto dan mulai lagi"
+            className="absolute right-3 top-3 flex h-11 w-11 items-center justify-center rounded-lg border border-border bg-card text-foreground transition-colors hover:bg-surface-2"
+          >
+            <RefreshCw className="h-4 w-4" aria-hidden="true" />
+          </button>
+          {scanning && (
+            <div
+              role="status"
+              className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-black/70 text-white"
+            >
+              <Loader2 className="h-8 w-8 animate-spin" aria-hidden="true" />
+              <p className="text-base font-semibold">Menganalisis struk...</p>
+            </div>
+          )}
         </div>
       )}
+
+      {error && <ErrorBanner title="Ada yang perlu diperbaiki" message={error} />}
 
       {/* Result */}
       <AnimatePresence>
@@ -346,75 +346,71 @@ export default function ScannerPage() {
           <motion.div
             initial={{ opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
-            className="mx-5 bg-white dark:bg-[#111827] rounded-3xl border border-slate-200 dark:border-slate-800 shadow-sm dark:shadow-none overflow-hidden"
+            className="overflow-hidden rounded-xl border border-border bg-card"
           >
-            <div className="px-5 py-4 border-b border-slate-100 dark:border-slate-800/80 flex items-center justify-between">
-              <h2 className="text-slate-900 dark:text-slate-100 font-bold">Hasil Analisis Struk</h2>
-              <span
-                className="text-[10px] font-bold px-2.5 py-1 rounded-full uppercase tracking-wider"
-                style={{ color: confidenceColor, backgroundColor: `${confidenceColor}20` }}
-              >
-                {result.confidence || 'LOW'} CONFIDENCE
-              </span>
+            <div className="flex items-center justify-between gap-3 border-b border-border px-4 py-4 md:px-5">
+              <h2 className="text-base font-semibold text-foreground">Hasil analisis struk</h2>
+              <span className={`text-xs font-semibold ${confidence.className}`}>{confidence.label}</span>
             </div>
 
             {result.confidence === 'LOW' && (
-              <div className="mx-5 mt-4 flex items-start gap-2.5 rounded-2xl border border-amber-300/80 dark:border-amber-700/60 bg-amber-50 dark:bg-amber-950/30 px-3.5 py-3">
-                <AlertTriangle className="h-4 w-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
-                <p className="text-xs font-medium text-amber-800 dark:text-amber-300">
-                  Hasil scan kurang yakin, mohon periksa kembali sebelum menyimpan
-                </p>
-              </div>
+              <p className="flex items-start gap-2 px-4 pt-4 text-sm text-warning md:px-5">
+                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+                Hasil scan kurang yakin, mohon periksa kembali sebelum menyimpan
+              </p>
             )}
 
-            <div className="px-5 py-4 space-y-3.5">
+            <div className="space-y-4 px-4 py-4 md:px-5">
               {/* Total Belanja */}
-              <div className="space-y-1">
-                <label className="text-xs font-semibold text-slate-500 dark:text-slate-400">
-                  Total Belanja
+              <div>
+                <label htmlFor="scan-amount" className={LABEL_CLASS}>
+                  Total belanja
                 </label>
                 <div className="relative flex items-center">
-                  <span className="absolute left-3.5 text-sm font-bold tabular-nums text-slate-400 dark:text-slate-500">
+                  <span className="absolute left-3 text-sm font-semibold text-muted-foreground" aria-hidden="true">
                     Rp
                   </span>
                   <input
+                    id="scan-amount"
                     type="text"
                     inputMode="numeric"
                     disabled={saving || saved}
                     value={formatNumberWithSeparators(amount)}
                     onChange={(e) => handleAmountChange(e.target.value)}
                     placeholder="0"
-                    className="w-full pl-10 pr-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-900 text-rose-600 dark:text-rose-400 text-lg font-black tabular-nums focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 disabled:opacity-60"
+                    className={`${FIELD_CLASS} pl-10 text-lg font-semibold tabular-nums`}
                   />
                 </div>
               </div>
 
               {/* Merchant / Toko */}
-              <div className="space-y-1">
-                <label className="text-xs font-semibold text-slate-500 dark:text-slate-400">
-                  Merchant / Toko
+              <div>
+                <label htmlFor="scan-merchant" className={LABEL_CLASS}>
+                  Merchant / toko
                 </label>
                 <input
+                  id="scan-merchant"
                   type="text"
                   disabled={saving || saved}
                   value={merchantName}
                   onChange={(e) => setMerchantName(e.target.value)}
                   placeholder="Nama toko / merchant"
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-900 text-slate-900 dark:text-slate-100 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 disabled:opacity-60"
+                  className={`${FIELD_CLASS} px-3 text-base md:text-sm`}
                 />
               </div>
 
               {/* Kategori & Tanggal */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div className="space-y-1">
-                  <label className="text-xs font-semibold text-slate-500 dark:text-slate-400">
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <div>
+                  <label htmlFor="scan-category" className={LABEL_CLASS}>
                     Kategori
                   </label>
                   <select
+                    id="scan-category"
                     disabled={saving || saved}
                     value={category}
                     onChange={(e) => setCategory(e.target.value)}
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-900 text-slate-900 dark:text-slate-100 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 disabled:opacity-60"
+                    className={`${FIELD_CLASS} px-3 text-base md:text-sm`}
                   >
                     {expenseCategories.map((c) => (
                       <option key={c.name} value={c.name}>
@@ -429,43 +425,42 @@ export default function ScannerPage() {
                   </select>
                 </div>
 
-                <div className="space-y-1">
-                  <label className="text-xs font-semibold text-slate-500 dark:text-slate-400">
+                <div>
+                  <label htmlFor="scan-date" className={LABEL_CLASS}>
                     Tanggal
                   </label>
                   <input
+                    id="scan-date"
                     type="date"
                     disabled={saving || saved}
                     max={getTodayWib()}
                     value={transactionDate}
                     onChange={(e) => setTransactionDate(e.target.value)}
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-900 text-slate-900 dark:text-slate-100 text-sm tabular-nums focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 disabled:opacity-60"
+                    className={`${FIELD_CLASS} px-3 text-base tabular-nums md:text-sm`}
                   />
                 </div>
               </div>
 
               {/* Sumber Akun */}
-              <div className="space-y-1">
-                <label className="text-xs font-semibold text-slate-500 dark:text-slate-400">
-                  Sumber Akun
+              <div>
+                <label htmlFor="scan-account" className={LABEL_CLASS}>
+                  Sumber akun
                 </label>
                 {accountOptions.length === 0 && (
-                  <div className="rounded-xl border border-amber-300 dark:border-amber-800/70 bg-amber-50 dark:bg-amber-950/30 p-2.5 text-[11px] text-amber-800 dark:text-amber-200 space-y-0.5">
-                    <p className="font-semibold">Belum ada rekening di dompet kamu.</p>
-                    <p>
-                      Tambahkan dompet dulu di halaman{' '}
-                      <Link href="/wallets" className="font-bold underline underline-offset-2">
-                        Dompet
-                      </Link>{' '}
-                      supaya transaksi tercatat ke saldo yang benar.
-                    </p>
-                  </div>
+                  <p className="mb-2 text-sm text-warning">
+                    Belum ada rekening. Tambahkan dulu di halaman{' '}
+                    <Link href="/wallets" className="font-semibold underline underline-offset-2">
+                      Dompet
+                    </Link>{' '}
+                    supaya transaksi tercatat ke saldo yang benar.
+                  </p>
                 )}
                 <select
+                  id="scan-account"
                   disabled={saving || saved || accountOptions.length === 0}
                   value={accountOptions.includes(sourceAccount) ? sourceAccount : ''}
                   onChange={(e) => setSourceAccount(e.target.value)}
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-900 text-slate-900 dark:text-slate-100 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 disabled:opacity-60"
+                  className={`${FIELD_CLASS} px-3 text-base md:text-sm`}
                 >
                   {accountOptions.length === 0 && <option value="">Belum ada rekening</option>}
                   {accountOptions.map((acc) => (
@@ -477,48 +472,53 @@ export default function ScannerPage() {
               </div>
 
               {/* Deskripsi */}
-              <div className="space-y-1">
-                <label className="text-xs font-semibold text-slate-500 dark:text-slate-400">
+              <div>
+                <label htmlFor="scan-description" className={LABEL_CLASS}>
                   Deskripsi
                 </label>
                 <input
+                  id="scan-description"
                   type="text"
                   disabled={saving || saved}
                   value={description}
                   onChange={(e) => setDescription(e.target.value)}
                   placeholder="Catatan transaksi..."
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-900 text-slate-900 dark:text-slate-100 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 disabled:opacity-60"
+                  className={`${FIELD_CLASS} px-3 text-base md:text-sm`}
                 />
               </div>
             </div>
 
-            <div className="px-5 pb-5 space-y-2.5">
+            <div className="space-y-2 px-4 pb-4 md:px-5 md:pb-5">
               {saved ? (
-                <div className="flex items-center justify-center gap-2 py-3.5 bg-emerald-50 dark:bg-emerald-950/30 rounded-2xl border border-emerald-200 dark:border-emerald-800">
-                  <CheckCircle2 className="h-5 w-5 text-emerald-600 dark:text-emerald-400" />
-                  <span className="text-emerald-700 dark:text-emerald-300 font-bold">Transaksi Berhasil Disimpan!</span>
-                </div>
+                <p
+                  role="status"
+                  className="flex h-11 items-center justify-center gap-2 text-sm font-semibold text-income"
+                >
+                  <CheckCircle2 className="h-5 w-5" aria-hidden="true" />
+                  Transaksi berhasil disimpan
+                </p>
               ) : (
-                <button
+                <Button
                   type="button"
                   onClick={handleSave}
                   disabled={saving || accountOptions.length === 0}
-                  className="w-full py-3.5 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white dark:bg-emerald-500 dark:hover:bg-emerald-600 dark:text-slate-950 font-bold flex items-center justify-center gap-2 shadow-md transition-all disabled:opacity-50"
+                  className="h-11 w-full rounded-lg shadow-none"
                 >
-                  {saving && <Loader2 className="h-4 w-4 animate-spin" />}
-                  {saving ? 'Menyimpan...' : '✅ Simpan Transaksi'}
-                </button>
+                  {saving && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
+                  {saving ? 'Menyimpan...' : 'Simpan transaksi'}
+                </Button>
               )}
 
-              <button
+              <Button
                 type="button"
+                variant="outline"
                 onClick={handleRetakePhoto}
                 disabled={saving}
-                className="w-full py-3 rounded-2xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 font-bold text-sm flex items-center justify-center gap-2 border border-slate-200 dark:border-slate-700 transition-colors disabled:opacity-50"
+                className="h-11 w-full rounded-lg shadow-none"
               >
-                <RefreshCw className="h-4 w-4" />
-                <span>Ulangi Foto</span>
-              </button>
+                <RefreshCw className="h-4 w-4" aria-hidden="true" />
+                Ulangi foto
+              </Button>
             </div>
           </motion.div>
         )}

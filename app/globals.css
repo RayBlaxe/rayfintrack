@@ -31,6 +31,10 @@
   --color-info: var(--info);
   --color-hero: var(--hero);
   --color-hero-accent: var(--hero-accent);
+  --color-hero-foreground: var(--hero-foreground);
+  --color-hero-muted: var(--hero-muted);
+  --color-hero-expense: var(--hero-expense);
+  --color-hero-warning: var(--hero-warning);
 
   /* Typography — Inter is loaded by next/font in app/layout.tsx.
      Amounts use font-sans + `tabular-nums`, never font-mono. */
@@ -55,6 +59,8 @@
   --animate-overlay-out: overlay-out 0.14s ease-in forwards;
   --animate-dialog-in: dialog-in 0.18s ease-out;
   --animate-dialog-out: dialog-out 0.14s ease-in forwards;
+  --animate-sheet-in: sheet-in 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+  --animate-sheet-out: sheet-out 0.16s ease-in forwards;
 
   @keyframes overlay-in {
     from { opacity: 0; }
@@ -67,6 +73,12 @@
   }
   @keyframes dialog-out {
     to { opacity: 0; scale: 0.96; }
+  }
+  @keyframes sheet-in {
+    from { transform: translateY(100%); }
+  }
+  @keyframes sheet-out {
+    to { transform: translateY(100%); }
   }
 }
 
@@ -101,6 +113,12 @@
   --info: #1D4ED8;
   --hero: #0F3D3E;
   --hero-accent: #CCFF00;
+  /* The hero is dark in both themes, so text on it needs its own colors:
+     --expense / --warning are too dark to read there in light mode. */
+  --hero-foreground: #FFFFFF;
+  --hero-muted: #B6CBCB;
+  --hero-expense: #FDA4AF;
+  --hero-warning: #FCD34D;
 }
 
 /* ── Dark Mode (Rich Obsidian & High-Contrast Emerald) ──── */
@@ -158,6 +176,13 @@
     -webkit-tap-highlight-color: transparent;
   }
 
+  /* Keyboard focus is always visible. Components that draw their own ring opt
+     out with a focus-visible utility. */
+  :focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+
   /* Scrollbar standard and modern styles */
   ::-webkit-scrollbar {
     width: 6px;
@@ -204,43 +229,6 @@
 }
 .safe-top {
   padding-top: env(safe-area-inset-top, 0px);
-}
-
-/* Hero card gradient */
-.hero-gradient {
-  background: linear-gradient(135deg, #0f4c5c 0%, #1b3a4b 55%, #144552 100%);
-}
-.dark .hero-gradient {
-  background: linear-gradient(135deg, #1b3a4b 0%, #144552 55%, #0b525b 100%);
-}
-
-/* Glass morphism */
-.glass {
-  background: rgba(255, 255, 255, 0.90);
-  backdrop-filter: blur(20px);
-  -webkit-backdrop-filter: blur(20px);
-  border: 1px solid rgba(203, 213, 225, 0.7);
-}
-.dark .glass {
-  background: rgba(17, 24, 39, 0.85);
-  backdrop-filter: blur(20px);
-  -webkit-backdrop-filter: blur(20px);
-  border: 1px solid rgba(255, 255, 255, 0.1);
-}
-
-.glass-light {
-  background: rgba(255, 255, 255, 0.85);
-  backdrop-filter: blur(20px);
-  -webkit-backdrop-filter: blur(20px);
-  border: 1px solid #E2E8F0;
-}
-
-/* Lime / Emerald glow shadow */
-.lime-shadow {
-  box-shadow: 0 4px 24px rgba(16, 185, 129, 0.28);
-}
-.dark .lime-shadow {
-  box-shadow: 0 4px 24px rgba(204, 255, 0, 0.28);
 }
 
 /* Pulse dot */

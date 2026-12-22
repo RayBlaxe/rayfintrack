@@ -1,18 +1,27 @@
 'use client'
 
 import React, { useState, useEffect, useMemo } from 'react'
-import { motion, AnimatePresence } from 'framer-motion'
-import { X, Loader2, Save, Trash2 } from 'lucide-react'
+import { Loader2, Trash2 } from 'lucide-react'
 import { Transaction, AccountName, FlowType } from '@/types'
 import { ACCOUNT_LABELS, MAX_TRANSACTION_AMOUNT } from '@/lib/constants'
 import { formatAmountInput, extractDigits } from '@/lib/formatters'
 import { updateTransaction, deleteTransactionWithSnapshot } from '@/lib/queries'
 import { triggerRefresh } from '@/lib/realtimeEvents'
 import { showToast } from '@/components/ui/toast'
+import { Button } from '@/components/ui/button'
+import {
+  FIELD_CLASS,
+  FIXED_FOOTER_DIALOG,
+  FormDialog,
+  FormError,
+  FormField,
+} from '@/components/shared/FormDialog'
+import { FlowTypePicker } from '@/components/transactions/FlowTypePicker'
 import { friendlyTransactionError } from '@/lib/errorMessages'
 import { defaultCategoryForFlow, isCategoryAllowedForFlow } from '@/lib/categoryBuckets'
 import { useCategories } from '@/hooks/useCategories'
 import { useAccounts } from '@/hooks/useAccounts'
+import { cn } from '@/lib/utils'
 
 interface Props {
   transaction: Transaction | null
@@ -30,7 +39,7 @@ function getTodayDateString(): string {
 }
 
 export function EditTransactionModal({ transaction, open, onClose, onSaved }: Props) {
-  const { categories, emojiMap } = useCategories()
+  const { categories } = useCategories()
   const { accounts } = useAccounts()
   const accountNames = accounts.map((a) => a.account_name as AccountName)
 
@@ -86,7 +95,7 @@ export function EditTransactionModal({ transaction, open, onClose, onSaved }: Pr
     return allowed
   }, [topCategories, flowType, category])
 
-  if (!open || !transaction) return null
+  if (!transaction) return null
 
   // Find subcategories belonging to current category
   const availableSubcategories = categories.filter((c) => c.parent_category === category)
@@ -189,337 +198,259 @@ export function EditTransactionModal({ transaction, open, onClose, onSaved }: Pr
   }
 
   const todayStr = getTodayDateString()
+  const busy = loading || deleting
 
   return (
-    <AnimatePresence>
-      <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-        {/* Backdrop */}
-        <motion.div
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
-          className="absolute inset-0 bg-black/60 backdrop-blur-xs"
-          onClick={onClose}
-        />
+    <FormDialog
+      open={open}
+      onClose={onClose}
+      busy={busy}
+      title="Edit transaksi"
+      description="Ubah nominal, kategori, tanggal, atau rekening"
+      className={FIXED_FOOTER_DIALOG}
+    >
+      <form onSubmit={handleSave} className="-mx-6 flex min-h-0 flex-1 flex-col">
+        <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-6 pb-5 pt-1">
+          <FlowTypePicker value={flowType} onChange={handleFlowTypeChange} />
 
-        {/* Modal Dialog */}
-        <motion.div
-          initial={{ opacity: 0, scale: 0.95, y: 16 }}
-          animate={{ opacity: 1, scale: 1, y: 0 }}
-          exit={{ opacity: 0, scale: 0.95, y: 16 }}
-          className="relative w-full max-w-lg bg-white dark:bg-[#111827] rounded-3xl border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden z-10 flex flex-col max-h-[90vh]"
-        >
-          {/* Header */}
-          <div className="px-6 py-4 border-b border-slate-100 dark:border-slate-800/80 flex items-center justify-between shrink-0">
-            <div>
-              <h2 className="text-base font-bold text-slate-900 dark:text-slate-100">Edit Transaksi</h2>
-              <p className="text-xs text-slate-400 mt-0.5">
-                Ubah nominal, kategori, tanggal, atau rekening
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={onClose}
-              aria-label="Tutup"
-              className="p-1.5 rounded-full text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+          <FormField label="Nominal (Rp)">
+            <input
+              type="text"
+              inputMode="numeric"
+              autoComplete="off"
+              value={formatAmountInput(amount)}
+              onChange={e => {
+                setAmount(extractDigits(e.target.value).slice(0, 13))
+                clearError()
+              }}
+              placeholder="50.000"
+              className={cn(FIELD_CLASS, 'font-semibold tabular-nums')}
+            />
+          </FormField>
+
+          <FormField label="Deskripsi (opsional)">
+            <input
+              type="text"
+              value={description}
+              onChange={e => {
+                setDescription(e.target.value)
+                clearError()
+              }}
+              placeholder="Makan siang bersama tim..."
+              className={FIELD_CLASS}
+            />
+          </FormField>
+
+          <FormField label="Merchant / toko (opsional)">
+            <input
+              type="text"
+              value={merchantName}
+              onChange={e => {
+                setMerchantName(e.target.value)
+                clearError()
+              }}
+              placeholder="Kopi Kenangan, Tokopedia..."
+              className={FIELD_CLASS}
+            />
+          </FormField>
+
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <FormField label="Kategori">
+              <select
+                value={category}
+                onChange={e => {
+                  setCategory(e.target.value)
+                  setSubcategory('')
+                  clearError()
+                }}
+                className={FIELD_CLASS}
+              >
+                {displayedCategories.map(c => (
+                  <option key={c.name} value={c.name}>
+                    {c.emoji} {c.name} {c.is_custom ? '(Kustom)' : ''}
+                  </option>
+                ))}
+              </select>
+            </FormField>
+
+            <FormField
+              label="Tanggal"
+              hint={
+                transactionDate > todayStr ? (
+                  <span className="text-expense">Tanggal tidak boleh di masa depan.</span>
+                ) : undefined
+              }
             >
-              <X className="h-5 w-5" />
-            </button>
+              <input
+                type="date"
+                required
+                max={todayStr}
+                value={transactionDate}
+                onChange={e => {
+                  e.currentTarget.setCustomValidity('')
+                  setTransactionDate(e.target.value)
+                  clearError()
+                }}
+                onInvalid={(e) => {
+                  const el = e.currentTarget
+                  if (el.validity.rangeOverflow) {
+                    el.setCustomValidity('Tanggal tidak boleh di masa depan.')
+                  } else if (el.validity.valueMissing) {
+                    el.setCustomValidity('Tanggal wajib diisi.')
+                  } else {
+                    el.setCustomValidity('')
+                  }
+                }}
+                className={cn(FIELD_CLASS, 'tabular-nums')}
+              />
+            </FormField>
           </div>
 
-          {/* Form */}
-          <form onSubmit={handleSave} className="flex flex-col min-h-0 flex-1">
-            <div className="p-6 space-y-4 overflow-y-auto flex-1">
-              {/* Flow Type Selector */}
-              <div className="space-y-1.5">
-                <label className="text-xs font-semibold text-slate-600 dark:text-slate-300">Tipe Aliran Dana</label>
-                <div className="grid grid-cols-3 gap-2">
-                  {(['EXPENSE', 'INCOME', 'TRANSFER_INTERNAL'] as FlowType[]).map(type => (
-                    <button
-                      key={type}
-                      type="button"
-                      onClick={() => handleFlowTypeChange(type)}
-                      className={`py-2 px-3 rounded-xl text-xs font-bold transition-all border ${
-                        flowType === type
-                          ? type === 'EXPENSE'
-                            ? 'bg-rose-500/10 border-rose-500 text-rose-600 dark:text-rose-400'
-                            : type === 'INCOME'
-                            ? 'bg-emerald-500/10 border-emerald-500 text-emerald-600 dark:text-emerald-400'
-                            : 'bg-indigo-500/10 border-indigo-500 text-indigo-600 dark:text-indigo-400'
-                          : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-800'
-                      }`}
-                    >
-                      {type === 'EXPENSE' ? 'Pengeluaran' : type === 'INCOME' ? 'Pemasukan' : 'Transfer'}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              {/* Amount */}
-              <div className="space-y-1.5">
-                <label className="text-xs font-semibold text-slate-600 dark:text-slate-300">Nominal (Rp)</label>
-                <input
-                  type="text"
-                  inputMode="numeric"
-                  autoComplete="off"
-                  value={formatAmountInput(amount)}
-                  onChange={e => {
-                    setAmount(extractDigits(e.target.value).slice(0, 13))
-                    clearError()
-                  }}
-                  placeholder="50.000"
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 tabular-nums text-base font-bold focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500"
-                />
-              </div>
-
-              {/* Description */}
-              <div className="space-y-1.5">
-                <label className="text-xs font-semibold text-slate-600 dark:text-slate-300">Deskripsi Transaksi (Opsional)</label>
-                <input
-                  type="text"
-                  value={description}
-                  onChange={e => {
-                    setDescription(e.target.value)
-                    clearError()
-                  }}
-                  placeholder="Makan siang bersama tim..."
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500"
-                />
-              </div>
-
-              {/* Merchant */}
-              <div className="space-y-1.5">
-                <label className="text-xs font-semibold text-slate-600 dark:text-slate-300">Merchant / Toko (Opsional)</label>
-                <input
-                  type="text"
-                  value={merchantName}
-                  onChange={e => {
-                    setMerchantName(e.target.value)
-                    clearError()
-                  }}
-                  placeholder="Kopi Kenangan, Tokopedia..."
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500"
-                />
-              </div>
-
-              {/* Category & Date */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div className="space-y-1.5">
-                  <label className="text-xs font-semibold text-slate-600 dark:text-slate-300">Kategori</label>
-                  <select
-                    value={category}
-                    onChange={e => {
-                      setCategory(e.target.value)
-                      setSubcategory('')
-                      clearError()
-                    }}
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 text-sm focus:outline-none focus:border-emerald-500"
-                  >
-                    {displayedCategories.map(c => (
-                      <option key={c.name} value={c.name}>
-                        {c.emoji} {c.name} {c.is_custom ? '(Kustom)' : ''}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <div className="space-y-1.5">
-                  <label className="text-xs font-semibold text-slate-600 dark:text-slate-300">Tanggal</label>
-                  <input
-                    type="date"
-                    required
-                    max={todayStr}
-                    value={transactionDate}
-                    onChange={e => {
-                      e.currentTarget.setCustomValidity('')
-                      setTransactionDate(e.target.value)
-                      clearError()
-                    }}
-                    onInvalid={(e) => {
-                      const el = e.currentTarget
-                      if (el.validity.rangeOverflow) {
-                        el.setCustomValidity('Tanggal tidak boleh di masa depan.')
-                      } else if (el.validity.valueMissing) {
-                        el.setCustomValidity('Tanggal wajib diisi.')
-                      } else {
-                        el.setCustomValidity('')
-                      }
-                    }}
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 text-sm tabular-nums focus:outline-none focus:border-emerald-500"
-                  />
-                  {transactionDate > todayStr && (
-                    <p className="text-[11px] text-rose-600 dark:text-rose-400 font-semibold">
-                      Tanggal tidak boleh di masa depan.
-                    </p>
-                  )}
-                </div>
-              </div>
-
-              {/* Subcategory */}
-              <div className="space-y-1.5">
-                <label className="text-xs font-semibold text-slate-600 dark:text-slate-300">
-                  Subkategori (Opsional)
-                </label>
-                {availableSubcategories.length > 0 ? (
-                  <div className="grid grid-cols-2 gap-2">
-                    <select
-                      value={subcategory}
-                      onChange={e => setSubcategory(e.target.value)}
-                      className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 text-xs focus:outline-none focus:border-emerald-500"
-                    >
-                      <option value="">Pilih Subkategori</option>
-                      {availableSubcategories.map(s => (
-                        <option key={s.name} value={s.name}>{s.emoji} {s.name}</option>
-                      ))}
-                    </select>
-                    <input
-                      type="text"
-                      value={subcategory}
-                      onChange={e => setSubcategory(e.target.value)}
-                      placeholder="Atau ketik sendiri..."
-                      className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 text-xs focus:outline-none focus:border-emerald-500"
-                    />
-                  </div>
-                ) : (
-                  <input
-                    type="text"
-                    value={subcategory}
-                    onChange={e => setSubcategory(e.target.value)}
-                    placeholder="Contoh: Bensin, Ganti Oli, dll"
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500"
-                  />
-                )}
-              </div>
-
-              {/* Source Account & Destination Account */}
-              {accountNames.length === 0 && (
-                <p className="text-xs font-semibold text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/60 p-2.5 rounded-xl">
-                  Belum ada rekening di dompet kamu. Tambahkan dompet dulu di halaman Dompet sebelum menyimpan perubahan.
-                </p>
-              )}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div className="space-y-1.5">
-                  <label className="text-xs font-semibold text-slate-600 dark:text-slate-300">Sumber Akun</label>
-                  <select
-                    value={sourceAccount}
-                    onChange={e => {
-                      setSourceAccount(e.target.value as AccountName)
-                      clearError()
-                    }}
-                    disabled={accountNames.length === 0 && !sourceAccount}
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 text-sm focus:outline-none focus:border-emerald-500 disabled:opacity-60"
-                  >
-                    {!sourceAccount && <option value="">Pilih Rekening</option>}
-                    {sourceOptions.map(acc => (
-                      <option key={acc} value={acc}>
-                        {ACCOUNT_LABELS[acc] ?? acc}
-                        {!accountNames.includes(acc) ? ' (tidak ada di dompet)' : ''}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                {flowType === 'TRANSFER_INTERNAL' && (
-                  <div className="space-y-1.5">
-                    <label className="text-xs font-semibold text-slate-600 dark:text-slate-300">Tujuan Akun</label>
-                    <select
-                      value={destinationAccount}
-                      onChange={e => {
-                        setDestinationAccount(e.target.value as AccountName)
-                        clearError()
-                      }}
-                      disabled={destinationOptions.length === 0 && !destinationAccount}
-                      className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 text-sm focus:outline-none focus:border-emerald-500 disabled:opacity-60"
-                    >
-                      <option value="">
-                        {accountNames.length < 2 ? 'Butuh minimal 2 rekening' : 'Pilih Akun Tujuan'}
-                      </option>
-                      {destinationOptions.map(acc => (
-                        <option key={acc} value={acc}>
-                          {ACCOUNT_LABELS[acc] ?? acc}
-                        </option>
-                      ))}
-                      {destinationAccount &&
-                        destinationAccount !== sourceAccount &&
-                        !destinationOptions.includes(destinationAccount as AccountName) && (
-                          <option value={destinationAccount}>
-                            {ACCOUNT_LABELS[destinationAccount] ?? destinationAccount} (tidak ada di dompet)
-                          </option>
-                        )}
-                    </select>
-                  </div>
-                )}
-              </div>
-            </div>
-
-            {/* Sticky footer */}
-            <div className="px-6 py-4 border-t border-slate-100 dark:border-slate-800 bg-white dark:bg-[#111827] shrink-0 space-y-3">
-              {error && (
-                <p
-                  role="alert"
-                  className="text-xs font-semibold text-rose-600 dark:text-rose-400 bg-rose-50 dark:bg-rose-950/40 p-2.5 rounded-xl border border-rose-200 dark:border-rose-900/50"
+          {availableSubcategories.length > 0 ? (
+            <div className="grid grid-cols-2 items-end gap-2">
+              <FormField label="Subkategori (opsional)">
+                <select
+                  value={subcategory}
+                  onChange={e => setSubcategory(e.target.value)}
+                  className={FIELD_CLASS}
                 >
-                  {error}
-                </p>
-              )}
+                  <option value="">Pilih subkategori</option>
+                  {availableSubcategories.map(s => (
+                    <option key={s.name} value={s.name}>{s.emoji} {s.name}</option>
+                  ))}
+                </select>
+              </FormField>
+              <input
+                type="text"
+                aria-label="Subkategori kustom"
+                value={subcategory}
+                onChange={e => setSubcategory(e.target.value)}
+                placeholder="Atau ketik sendiri..."
+                className={FIELD_CLASS}
+              />
+            </div>
+          ) : (
+            <FormField label="Subkategori (opsional)">
+              <input
+                type="text"
+                value={subcategory}
+                onChange={e => setSubcategory(e.target.value)}
+                placeholder="Contoh: Bensin, Ganti Oli, dll"
+                className={FIELD_CLASS}
+              />
+            </FormField>
+          )}
 
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                {confirmDelete ? (
-                  <div className="flex items-center gap-2">
-                    <span className="text-xs font-semibold text-rose-600 dark:text-rose-400">Hapus transaksi ini?</span>
-                    <button
-                      type="button"
-                      disabled={deleting || loading}
-                      onClick={handleDelete}
-                      className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs transition-all disabled:opacity-50"
-                    >
-                      {deleting ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Trash2 className="h-3.5 w-3.5" />}
-                      <span>Ya, Hapus</span>
-                    </button>
-                    <button
-                      type="button"
-                      disabled={deleting}
-                      onClick={() => setConfirmDelete(false)}
-                      className="px-2.5 py-2 rounded-xl text-xs font-semibold text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
-                    >
-                      Tidak
-                    </button>
-                  </div>
-                ) : (
-                  <button
-                    type="button"
-                    disabled={loading || deleting}
-                    onClick={() => setConfirmDelete(true)}
-                    className="flex items-center gap-1.5 px-3 py-2.5 rounded-xl text-xs font-bold text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-500/10 transition-colors disabled:opacity-50"
-                  >
-                    <Trash2 className="h-4 w-4" />
-                    <span>Hapus Transaksi</span>
-                  </button>
-                )}
+          {accountNames.length === 0 && (
+            <p className="rounded-lg border border-warning/40 bg-warning/10 p-3 text-sm text-foreground">
+              Belum ada rekening di dompet kamu. Tambahkan dompet dulu di halaman Dompet sebelum menyimpan perubahan.
+            </p>
+          )}
 
-                <div className="flex items-center gap-2 ml-auto">
-                  <button
-                    type="button"
-                    disabled={loading || deleting}
-                    onClick={onClose}
-                    className="px-4 py-2.5 rounded-xl text-xs font-bold text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors disabled:opacity-50"
-                  >
-                    Batal
-                  </button>
-                  <button
-                    type="submit"
-                    disabled={loading || deleting}
-                    className="flex items-center gap-2 px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow-md transition-all disabled:opacity-50"
-                  >
-                    {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
-                    <span>Simpan Perubahan</span>
-                  </button>
-                </div>
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <FormField label={flowType === 'INCOME' ? 'Masuk ke rekening' : 'Sumber rekening'}>
+              <select
+                value={sourceAccount}
+                onChange={e => {
+                  setSourceAccount(e.target.value as AccountName)
+                  clearError()
+                }}
+                disabled={accountNames.length === 0 && !sourceAccount}
+                className={FIELD_CLASS}
+              >
+                {!sourceAccount && <option value="">Pilih rekening</option>}
+                {sourceOptions.map(acc => (
+                  <option key={acc} value={acc}>
+                    {ACCOUNT_LABELS[acc] ?? acc}
+                    {!accountNames.includes(acc) ? ' (tidak ada di dompet)' : ''}
+                  </option>
+                ))}
+              </select>
+            </FormField>
+
+            {flowType === 'TRANSFER_INTERNAL' && (
+              <FormField label="Tujuan rekening">
+                <select
+                  value={destinationAccount}
+                  onChange={e => {
+                    setDestinationAccount(e.target.value as AccountName)
+                    clearError()
+                  }}
+                  disabled={destinationOptions.length === 0 && !destinationAccount}
+                  className={FIELD_CLASS}
+                >
+                  <option value="">
+                    {accountNames.length < 2 ? 'Butuh minimal 2 rekening' : 'Pilih akun tujuan'}
+                  </option>
+                  {destinationOptions.map(acc => (
+                    <option key={acc} value={acc}>
+                      {ACCOUNT_LABELS[acc] ?? acc}
+                    </option>
+                  ))}
+                  {destinationAccount &&
+                    destinationAccount !== sourceAccount &&
+                    !destinationOptions.includes(destinationAccount as AccountName) && (
+                      <option value={destinationAccount}>
+                        {ACCOUNT_LABELS[destinationAccount] ?? destinationAccount} (tidak ada di dompet)
+                      </option>
+                    )}
+                </select>
+              </FormField>
+            )}
+          </div>
+        </div>
+
+        <div className="shrink-0 space-y-3 border-t border-border px-6 pt-4">
+          <FormError message={error} />
+          {confirmDelete ? (
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="text-sm font-medium text-foreground">Hapus transaksi ini?</p>
+              <div className="flex gap-2">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  disabled={deleting}
+                  onClick={() => setConfirmDelete(false)}
+                  className="h-11"
+                >
+                  Tidak
+                </Button>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  disabled={busy}
+                  onClick={handleDelete}
+                  className="h-11 bg-expense/10 text-expense hover:bg-expense/20 hover:text-expense"
+                >
+                  {deleting ? (
+                    <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                  ) : (
+                    <Trash2 className="h-4 w-4" aria-hidden="true" />
+                  )}
+                  Ya, hapus
+                </Button>
               </div>
             </div>
-          </form>
-        </motion.div>
-      </div>
-    </AnimatePresence>
+          ) : (
+            <div className="flex gap-2">
+              <Button
+                type="button"
+                variant="ghost"
+                disabled={busy}
+                onClick={() => setConfirmDelete(true)}
+                className="h-11 text-expense hover:bg-expense/10 hover:text-expense"
+              >
+                <Trash2 className="h-4 w-4" aria-hidden="true" />
+                Hapus
+              </Button>
+              <Button type="submit" disabled={busy} className="h-11 flex-1 shadow-none">
+                {loading && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
+                {loading ? 'Menyimpan...' : 'Simpan perubahan'}
+              </Button>
+            </div>
+          )}
+        </div>
+      </form>
+    </FormDialog>
   )
 }
