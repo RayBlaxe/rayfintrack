@@ -55,7 +55,9 @@ const MONOGRAM_PALETTES = [
 function resolveLogo(name: string): LogoResolution {
   const norm = (name || '').toUpperCase().trim()
 
-  const image = (...files: string[]) => ({ sources: files.map((file) => `/logos/${file}.svg`) })
+  const image = (...files: string[]) => ({
+    sources: files.map((file) => `/logos/${file.includes('.') ? file : `${file}.svg`}`),
+  })
 
   if (norm.includes('BCA')) return image('bca')
   if (norm.includes('SEABANK') || norm.includes('SEA')) return image('seabank')
@@ -66,7 +68,7 @@ function resolveLogo(name: string): LogoResolution {
   if (norm.includes('CIMB') || norm.includes('OCTO')) return image('cimb')
   if (norm.includes('BSI') || norm.includes('SYARIAH INDONESIA')) return image('bsi')
   if (norm.includes('GOPAY') || norm.includes('GO-PAY')) return image('gopay')
-  if (norm.includes('PAYLATER')) return { ...image('spaylater'), icon: 'card' }
+  if (norm.includes('PAYLATER')) return { ...image('spaylater.png'), icon: 'card' }
   if (norm.includes('SHOPEEPAY') || norm.includes('SHOPEE')) return image('shopee')
   if (norm.includes('DANA')) return image('dana')
   if (norm.includes('OVO')) return image('ovo')
@@ -75,13 +77,13 @@ function resolveLogo(name: string): LogoResolution {
     return { sources: [], icon: 'cash' }
   }
 
-  if (norm.includes('STOCKBIT') || norm.includes('RDN')) return { ...image('stockbit'), icon: 'investment' }
+  if (norm.includes('STOCKBIT') || norm.includes('RDN')) return { ...image('stockbit.png'), icon: 'investment' }
   if (norm.includes('INVESTASI') || norm.includes('BIBIT')) return { sources: [], icon: 'investment' }
 
-  if (norm.includes('VOUCHER')) return { ...image('voucher-map'), icon: 'voucher' }
+  if (norm.includes('VOUCHER')) return { ...image('voucher-map.png'), icon: 'voucher' }
 
-  if (norm.includes('HONEST')) return { ...image('honest', 'mastercard'), icon: 'card' }
-  if (norm.includes('MEGA')) return { ...image('mega-syariah'), icon: 'card' }
+  if (norm.includes('HONEST')) return { ...image('honest.png', 'mastercard'), icon: 'card' }
+  if (norm.includes('MEGA')) return { ...image('mega-syariah.png'), icon: 'card' }
   if (norm.includes('VISA')) return image('visa')
   if (norm.includes('MASTER')) return image('mastercard')
 

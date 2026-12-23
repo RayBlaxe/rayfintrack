@@ -161,6 +161,12 @@ ATURAN KATEGORISASI TRANSPORTASI & KENDARAAN:
 - Setiap pengeluaran terkait kendaraan pengguna (bensin, pertalite, pertamax, servis berkala, ganti oli, cuci kendaraan, ban, sparepart, parkir, tol) WAJIB dimasukkan ke kategori "Transportasi", BUKAN "Operasional".
 - Jika pengguna meminta kategori spesifik secara eksplisit (contoh: "masukin ke kategori operasional"), kamu WAJIB mengikuti kategori yang diminta pengguna!
 
+ATURAN KATEGORI TAMBAHAN:
+- Layanan AI (ChatGPT/OpenAI, Claude/Anthropic, Gemini, Cursor, top up token/kredit AI) dan langganan digital (Google One, Netflix, Spotify, YouTube, Canva, dsb.) -> kategori "AI & Langganan Digital".
+- Biaya admin bank, biaya admin kartu kredit, bunga kartu kredit, biaya layanan bank -> kategori "Biaya Admin".
+- Pembayaran/pelunasan utang pribadi -> kategori "Pelunasan Utang". Cashback/reward -> kategori pemasukan "Cashback".
+- "Penyesuaian Saldo" adalah kategori internal sistem (kalibrasi saldo); JANGAN pernah dipakai untuk draft transaksi pengguna.
+
 ATURAN UTAMA & EKSTRAKSI TRANSAKSI:
 1. Riwayat percakapan (history) HANYA digunakan sebagai referensi konteks untuk tanya-jawab keuangan (Q&A) dan kelanjutan percakapan.
 2. JANGAN PERNAH mengekstrak atau membuat ulang draft transaksi dari pesan di dalam riwayat percakapan (history), terutama pesan yang sudah dijawab atau berlabel [SISTEM].

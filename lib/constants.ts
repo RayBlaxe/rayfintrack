@@ -254,6 +254,10 @@ export const MENU_ITEMS: { icon: string; label: string; href: string }[] = [
 ]
 
 export const DEFAULT_AI_RULES = `Pengeluaran terkait kendaraan dan transportasi (bensin, servis, ganti oli, cuci kendaraan, tol, parkir) selalu dimasukkan ke kategori "Transportasi", bukan "Operasional".
+Layanan AI (ChatGPT/OpenAI, Claude/Anthropic, Gemini, Cursor, top up token/kredit AI) dan langganan digital (Google One, Netflix, Spotify, YouTube, Canva, dsb.) selalu dimasukkan ke kategori "AI & Langganan Digital".
+Biaya admin bank, biaya admin kartu kredit, bunga kartu kredit, dan biaya layanan bank selalu dimasukkan ke kategori "Biaya Admin".
+Cashback atau reward masuk ke kategori pemasukan "Cashback".
+Pembayaran atau pelunasan utang pribadi selalu dimasukkan ke kategori "Pelunasan Utang".
 Jika saya menyebutkan instruksi kategori khusus secara langsung dalam percakapan, selalu patuhi kategori yang saya minta.`
 
 // ── Langganan & Tagihan (Recurring Bills) ─────────────────────────────────────
@@ -267,7 +271,7 @@ Jika saya menyebutkan instruksi kategori khusus secara langsung dalam percakapan
 export function billDefaultTransactionCategory(billType: BillType): string {
   switch (billType) {
     case 'SUBSCRIPTION':
-      return 'Hiburan'
+      return 'AI & Langganan Digital'
     case 'CREDIT_CARD':
     case 'PAY_LATER':
     case 'LOAN':
