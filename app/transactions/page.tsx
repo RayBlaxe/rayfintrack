@@ -13,6 +13,7 @@ import { useAccounts } from '@/hooks/useAccounts'
 import { useCategories } from '@/hooks/useCategories'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
+import { excludeBalanceAdjustments } from '@/lib/constants'
 import { formatMonthYear, formatRupiah } from '@/lib/formatters'
 import { TransactionFilterBar } from '@/components/transactions/TransactionFilterBar'
 import { TransactionList } from '@/components/transactions/TransactionList'
@@ -96,10 +97,14 @@ function TransactionsView({ initialDate, initialFilters }: ViewProps) {
     [transactions, filters]
   )
 
-  const totalExpense = filteredTransactions
+  // Balance adjustments stay in the list but not in the totals.
+  const countedTransactions = excludeBalanceAdjustments(filteredTransactions)
+  const hasAdjustments = countedTransactions.length < filteredTransactions.length
+
+  const totalExpense = countedTransactions
     .filter((t) => t.flow_type === 'EXPENSE')
     .reduce((s, t) => s + t.amount, 0)
-  const totalIncome = filteredTransactions
+  const totalIncome = countedTransactions
     .filter((t) => t.flow_type === 'INCOME')
     .reduce((s, t) => s + t.amount, 0)
 
@@ -135,13 +140,19 @@ function TransactionsView({ initialDate, initialFilters }: ViewProps) {
         />
 
         {/* Totals for all rows matching the filters */}
-        <StatRow
-          className="rounded-xl border border-border bg-card p-4 md:p-5"
-          items={[
-            { label: 'Total pengeluaran', value: renderTotal(totalExpense), valueClassName: 'text-expense' },
-            { label: 'Total pemasukan', value: renderTotal(totalIncome), valueClassName: 'text-income' },
-          ]}
-        />
+        <div className="rounded-xl border border-border bg-card p-4 md:p-5">
+          <StatRow
+            items={[
+              { label: 'Total pengeluaran', value: renderTotal(totalExpense), valueClassName: 'text-expense' },
+              { label: 'Total pemasukan', value: renderTotal(totalIncome), valueClassName: 'text-income' },
+            ]}
+          />
+          {hasAdjustments && !monthPending && !error && (
+            <p className="mt-3 border-t border-border pt-3 text-xs text-muted-foreground">
+              Penyesuaian saldo tetap tampil di daftar, tetapi tidak dihitung dalam total.
+            </p>
+          )}
+        </div>
 
         <div className="flex flex-col gap-3">
           <TransactionFilterBar

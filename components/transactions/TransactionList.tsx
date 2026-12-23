@@ -3,6 +3,7 @@
 import { useMemo } from 'react'
 import { Pencil, Trash2 } from 'lucide-react'
 import type { Transaction } from '@/types'
+import { isBalanceAdjustment } from '@/lib/constants'
 import { formatDateShort, formatDayLabel, formatRupiah } from '@/lib/formatters'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
@@ -47,8 +48,10 @@ function groupTransactions(transactions: Transaction[], groupByDate: boolean): D
       group = { date: txn.transaction_date, expense: 0, income: 0, rows: [] }
       groups.set(txn.transaction_date, group)
     }
-    if (txn.flow_type === 'EXPENSE') group.expense += txn.amount
-    if (txn.flow_type === 'INCOME') group.income += txn.amount
+    if (!isBalanceAdjustment(txn)) {
+      if (txn.flow_type === 'EXPENSE') group.expense += txn.amount
+      if (txn.flow_type === 'INCOME') group.income += txn.amount
+    }
     group.rows.push(txn)
   }
   return Array.from(groups.values())
@@ -73,7 +76,7 @@ function detailLine(txn: Transaction): string {
     .join(' · ')
 }
 
-/** Money in and out of a day. Transfers don't count toward either. */
+/** Money in and out of a day. Transfers and balance adjustments don't count toward either. */
 function DayTotal({ expense, income }: { expense: number; income: number }) {
   return (
     <span className="flex justify-end gap-3 text-xs font-medium tabular-nums">

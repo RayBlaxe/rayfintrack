@@ -52,7 +52,7 @@ Key capabilities:
 | **Database** | Supabase (PostgreSQL) |
 | **Auth** | Supabase Auth (Email/Password) |
 | **Real-time** | Supabase Realtime (Postgres CDC) |
-| **AI** | Google Gemini API (`@google/genai`) — model: `gemini-3.5-flash-lite` |
+| **AI** | Google Gemini API (`@google/genai`) — models: `gemini-3.8-flash` for the advisor (falls back to `gemini-3.5-flash-lite`), `gemini-3.5-flash-lite` for receipt scanning |
 | **PWA** | `@ducanh2912/next-pwa` |
 | **Package Manager** | Bun |
 | **Date Handling** | `date-fns` |
@@ -100,8 +100,8 @@ Key capabilities:
                 ▼
 ┌──────────────────────────────────────────────────────────┐
 │               GOOGLE GEMINI API (External)              │
-│       Model: gemini-3.5-flash-lite                      │
-│       Used for: chat + receipt OCR                      │
+│  Chat: gemini-3.8-flash → gemini-3.5-flash-lite         │
+│  Receipt OCR: gemini-3.5-flash-lite                     │
 └──────────────────────────────────────────────────────────┘
 ```
 
@@ -476,7 +476,7 @@ ALTER PUBLICATION supabase_realtime ADD TABLE accounts;
 
 ## AI Integration (Gemini)
 
-Both AI features use `gemini-3.5-flash-lite` via the `@google/genai` SDK, with `responseMimeType: 'application/json'` to enforce structured output.
+Both AI features use the `@google/genai` SDK, with `responseMimeType: 'application/json'` to enforce structured output. The advisor tries `gemini-3.8-flash` first and falls back to `gemini-3.5-flash-lite` if that call fails; the receipt scanner uses `gemini-3.5-flash-lite`.
 
 ### Advisor System Prompt Design
 The advisor prompt:
@@ -505,7 +505,7 @@ if (!draftDate || !/^\d{4}-\d{2}-\d{2}$/.test(draftDate)
 User visits any route
         │
         ▼
-  middleware.ts (Next.js Edge Middleware)
+  proxy.ts (Next.js Proxy, Node.js runtime)
   - updateSession() refreshes Supabase session from cookie
   - No session + not on /login or /register → redirect to /login
   - Has session + on /login or /register → redirect to /
@@ -514,7 +514,7 @@ User visits any route
   Supabase Auth cookie managed by @supabase/ssr
   - Browser client: lib/supabase/client.ts
   - Server client: lib/supabase/server.ts
-  - Middleware client: lib/supabase/middleware.ts
+  - Proxy session client: lib/supabase/middleware.ts
 ```
 
 ### API Route Security
@@ -548,7 +548,7 @@ AdvisorChat.tsx → POST /api/advisor
         ├─► getFinancialSnapshot() → Supabase (accounts + transactions + budgets)
         │
         ▼
-Gemini API (gemini-3.5-flash-lite)
+Gemini API (gemini-3.8-flash, fallback gemini-3.5-flash-lite)
         │
         ▼
 Parse JSON response
@@ -654,7 +654,7 @@ expense-dashboard/
 │   └── supabase/
 │       ├── client.ts             # Browser Supabase client (singleton)
 │       ├── server.ts             # Server-side Supabase client
-│       └── middleware.ts         # Session refresh for Next.js middleware
+│       └── middleware.ts         # Session refresh helper used by proxy.ts
 │
 ├── context/
 │   └── AuthContext.tsx           # Auth state provider (current user)
@@ -666,7 +666,7 @@ expense-dashboard/
 │   ├── manifest.json             # PWA manifest
 │   └── icons/                    # App icons (192x192, 512x512, maskable)
 │
-├── middleware.ts                 # Next.js Edge Middleware (auth guard)
+├── proxy.ts                      # Next.js Proxy (auth guard)
 ├── tsconfig.json                 # TypeScript configuration
 └── package.json                  # Dependencies
 ```

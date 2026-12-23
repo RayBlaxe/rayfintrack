@@ -105,8 +105,8 @@ export function NotificationModal({
         list.push({
           id: `budget-over-${b.category}`,
           type: 'DANGER',
-          title: `Overbudget: ${b.category}`,
-          message: `Pengeluaran sudah mencapai ${formatRupiah(b.spent)} dari pagu ${formatRupiah(b.limit_amount)}. Melebihi pagu sebesar ${formatRupiah(b.spent - b.limit_amount)}.`,
+          title: `Melebihi anggaran: ${b.category}`,
+          message: `Pengeluaran sudah mencapai ${formatRupiah(b.spent)} dari anggaran ${formatRupiah(b.limit_amount)}. Melebihi anggaran sebesar ${formatRupiah(b.spent - b.limit_amount)}.`,
           timestamp: 'Bulan ini',
         })
       } else if (b.pct >= 85) {

@@ -7,6 +7,7 @@
 import type { Transaction } from '@/types'
 import { resolveExpenseBucket, type CategoryBucket, type ExpenseBucket } from '@/lib/categoryBuckets'
 import { compute503020, getEffectiveBaseline, type Budget503020Result } from '@/lib/financialEngine'
+import { excludeBalanceAdjustments } from '@/lib/constants'
 import { formatDateRange, formatDayLabel, formatPercent, formatRupiah } from '@/lib/formatters'
 
 // ── Dates ────────────────────────────────────────────────────────────────────
@@ -155,8 +156,9 @@ export interface CashflowMonth {
 }
 
 export function computeMonthlyCashflow(transactions: Transaction[], months: string[]): CashflowMonth[] {
+  const counted = excludeBalanceAdjustments(transactions)
   return months.map((month) => {
-    const { income, expense } = computeTotals(transactions.filter((t) => t.transaction_date.startsWith(month)))
+    const { income, expense } = computeTotals(counted.filter((t) => t.transaction_date.startsWith(month)))
     const label = new Date(toUtcMs(`${month}-01`)).toLocaleDateString('id-ID', { month: 'short', timeZone: 'UTC' })
     return { month, label, income, expense }
   })
@@ -377,12 +379,14 @@ export function analyzePeriod(
   period: InsightPeriod,
   comparisonLoaded: boolean
 ): PeriodAnalysis {
-  const current = transactions.filter((t) => isWithin(t.transaction_date, period.range))
-  const before = comparisonLoaded ? transactions.filter((t) => isWithin(t.transaction_date, period.previous)) : []
+  // Balance adjustments are dropped here, so nothing derived from the result sees them.
+  const counted = excludeBalanceAdjustments(transactions)
+  const current = counted.filter((t) => isWithin(t.transaction_date, period.range))
+  const before = comparisonLoaded ? counted.filter((t) => isWithin(t.transaction_date, period.previous)) : []
   const expenses = current.filter((t) => t.flow_type === 'EXPENSE')
   const totals = computeTotals(current)
 
-  const firstRecord = transactions.reduce<string | null>(
+  const firstRecord = counted.reduce<string | null>(
     (first, t) => (first === null || t.transaction_date < first ? t.transaction_date : first),
     null
   )

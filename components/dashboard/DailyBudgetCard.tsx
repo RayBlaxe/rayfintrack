@@ -94,7 +94,7 @@ export function DailyBudgetCard({
     >
       <div className="mb-4 flex items-center justify-between gap-3">
         <h2 id="daily-budget-title" className="text-base font-semibold text-foreground">
-          Budget hari ini
+          Anggaran hari ini
         </h2>
         <Button
           type="button"
@@ -142,12 +142,12 @@ export function DailyBudgetCard({
             <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
               <p className="text-sm font-medium text-foreground">Status bulan ini</p>
               <p className="text-sm font-semibold tabular-nums text-expense">
-                Overbudget {formatRupiah(overBudgetAmount)}
+                Melebihi anggaran {formatRupiah(overBudgetAmount)}
               </p>
             </div>
             <p className="mt-2 text-xs tabular-nums text-muted-foreground">
-              Terpakai hari ini {formatRupiahCompact(todayTotalExpense)}. Tidak ada batas aman harian selama bulan ini
-              overbudget.
+              Terpakai hari ini {formatRupiahCompact(todayTotalExpense)}. Tidak ada batas aman harian karena anggaran
+              bulan ini sudah terlampaui.
             </p>
           </div>
         ) : (

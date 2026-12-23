@@ -87,6 +87,9 @@ export function useCategories() {
   }, [customCategories])
 
   const addOrUpdateCategory = async (cat: {
+    /** Send `id` and `original_name` to change an existing category; omit both to add one. */
+    id?: string
+    original_name?: string
     name: string
     emoji: string
     color: string

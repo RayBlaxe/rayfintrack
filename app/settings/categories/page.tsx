@@ -113,6 +113,8 @@ export default function CategoriesPage() {
     setError('')
     try {
       await addOrUpdateCategory({
+        id: editingCat?.id,
+        original_name: editingCat?.name,
         name: name.trim(),
         emoji,
         color,
@@ -137,7 +139,7 @@ export default function CategoriesPage() {
     })
 
   // Parent category options (main categories that don't have parents)
-  const parentOptions = categories.filter((c) => !c.parent_category)
+  const parentOptions = categories.filter((c) => !c.parent_category && c.name !== editingCat?.name)
   const defaultCategories = categories.filter((c) => !c.is_custom)
 
   return (
@@ -250,7 +252,14 @@ export default function CategoriesPage() {
       >
         <form onSubmit={handleSave} className="-mx-6 flex min-h-0 flex-1 flex-col">
           <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-6 pb-5 pt-1">
-            <FormField label={isSubcategory ? 'Nama subkategori' : 'Nama kategori'}>
+            <FormField
+              label={isSubcategory ? 'Nama subkategori' : 'Nama kategori'}
+              hint={
+                editingCat && name.trim() !== editingCat.name
+                  ? `Transaksi dan anggaran lama tetap memakai nama "${editingCat.name}".`
+                  : undefined
+              }
+            >
               <input
                 type="text"
                 value={name}

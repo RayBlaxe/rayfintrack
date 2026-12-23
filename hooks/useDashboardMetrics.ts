@@ -2,6 +2,7 @@
 
 import { useMemo } from 'react'
 import { Account, Asset, BudgetWithSpending, Transaction, DashboardMetrics } from '@/types'
+import { excludeBalanceAdjustments } from '@/lib/constants'
 import { computeNetWorth } from '@/lib/financialEngine'
 import { getDaysRemainingInMonth } from '@/lib/formatters'
 
@@ -24,7 +25,7 @@ export function useDashboardMetrics(
     // Monthly totals from transactions
     let totalExpenseThisMonth = 0
     let totalIncomeThisMonth = 0
-    for (const t of transactions) {
+    for (const t of excludeBalanceAdjustments(transactions)) {
       if (t.flow_type === 'EXPENSE') totalExpenseThisMonth += t.amount
       else if (t.flow_type === 'INCOME') totalIncomeThisMonth += t.amount
     }

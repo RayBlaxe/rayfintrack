@@ -1,5 +1,5 @@
 import { Transaction } from '@/types'
-import { ACCOUNT_LABELS } from '@/lib/constants'
+import { ACCOUNT_LABELS, excludeBalanceAdjustments } from '@/lib/constants'
 
 // Format data row for export
 function formatRows(transactions: Transaction[]) {
@@ -120,13 +120,18 @@ export async function exportPDF(transactions: Transaction[], filename = 'transak
     `Rp ${t.amount.toLocaleString('id-ID')}`
   ])
 
-  const totalExpense = transactions.filter(t => t.flow_type === 'EXPENSE').reduce((s, t) => s + t.amount, 0)
-  const totalIncome = transactions.filter(t => t.flow_type === 'INCOME').reduce((s, t) => s + t.amount, 0)
+  const counted = excludeBalanceAdjustments(transactions)
+  const hasAdjustments = counted.length < transactions.length
+  const totalExpense = counted.filter(t => t.flow_type === 'EXPENSE').reduce((s, t) => s + t.amount, 0)
+  const totalIncome = counted.filter(t => t.flow_type === 'INCOME').reduce((s, t) => s + t.amount, 0)
+  if (hasAdjustments) {
+    doc.text('Penyesuaian saldo tercantum di tabel, tetapi tidak dihitung dalam total.', 14, 33)
+  }
 
   autoTable(doc, {
     head: headers,
     body: body,
-    startY: 34,
+    startY: hasAdjustments ? 37 : 34,
     theme: 'striped',
     styles: {
       fontSize: 8,

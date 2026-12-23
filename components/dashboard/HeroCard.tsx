@@ -83,7 +83,7 @@ export function HeroCard({
   const label = isPastMonth
     ? `${netMonth < 0 ? 'Defisit' : 'Surplus'} ${periodLabel ?? 'bulan tersebut'}`
     : overBudget
-    ? 'Overbudget bulan ini'
+    ? 'Melebihi anggaran bulan ini'
     : 'Aman dibelanjakan hari ini'
 
   const amount = isPastMonth ? Math.abs(netMonth) : overBudget ? overBudgetAmount : safeToSpendDaily

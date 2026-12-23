@@ -23,6 +23,7 @@ import { computeFinancialHealthScore, compute503020, resolveCustomBaseline } fro
 import { usePersonalDebtTotal } from '@/hooks/usePersonalDebtTotal'
 import { clearLocalUserData, LOCAL_DAILY_SETTINGS_PREFIX } from '@/lib/userSettings'
 import { resolveExpenseBucket, type CategoryBucket } from '@/lib/categoryBuckets'
+import { excludeBalanceAdjustments } from '@/lib/constants'
 import { friendlyTransactionError } from '@/lib/errorMessages'
 import { formatRupiahCompact } from '@/lib/formatters'
 import { cn } from '@/lib/utils'
@@ -96,7 +97,8 @@ export default function ProfilePage() {
   const email = user?.email || `${displayName.toLowerCase()}@rayfin.local`
 
   // 1. Calculate 50/30/20 Breakdown identical to Dashboard
-  const expenseOnly = useMemo(() => transactions.filter(t => t.flow_type === 'EXPENSE'), [transactions])
+  const countedTransactions = useMemo(() => excludeBalanceAdjustments(transactions), [transactions])
+  const expenseOnly = useMemo(() => countedTransactions.filter(t => t.flow_type === 'EXPENSE'), [countedTransactions])
   const bucketMap = useMemo<Map<string, CategoryBucket>>(
     () => new Map(categories.map((c) => [c.name, c.budget_bucket as CategoryBucket])),
     [categories]
@@ -136,7 +138,7 @@ export default function ProfilePage() {
       metrics.ccDebt,
       personalDebts,
       totalAssetValue,
-      transactions.length === 0 && metrics.totalIncomeThisMonth === 0 && metrics.totalBudgetThisMonth === 0,
+      countedTransactions.length === 0 && metrics.totalIncomeThisMonth === 0 && metrics.totalBudgetThisMonth === 0,
       hasExpenseHistory ? historicalAvgExpense : null
     )
   }, [
@@ -148,7 +150,7 @@ export default function ProfilePage() {
     metrics.ccDebt,
     personalDebts,
     totalAssetValue,
-    transactions.length,
+    countedTransactions.length,
     metrics.totalIncomeThisMonth,
     metrics.totalBudgetThisMonth,
     hasExpenseHistory,

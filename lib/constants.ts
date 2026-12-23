@@ -61,6 +61,24 @@ export const ACCOUNT_COLORS: Record<string, string> = {
 // names (e.g. KARTU_KREDIT / "Kartu Kredit BCA").
 export const CREDIT_CARD_ACCOUNTS: AccountName[] = ['MEGA_SYARIAH', 'HONEST_CARD', 'SPAYLATER', 'KARTU_KREDIT' as AccountName]
 
+// ── Balance adjustments ───────────────────────────────────────────────────────
+/** `raw_prompt` of the entries written by wallet balance calibration. */
+export const BALANCE_ADJUSTMENT_MARKER = '[Kalibrasi Saldo]'
+
+/**
+ * A calibration entry corrects a wallet balance; no money was earned or spent.
+ * It moves the balance and shows in transaction history, but is left out of
+ * income, expense and budget figures.
+ */
+export function isBalanceAdjustment(t: { raw_prompt?: string | null }): boolean {
+  return t.raw_prompt === BALANCE_ADJUSTMENT_MARKER
+}
+
+/** The rows that count in reports. */
+export function excludeBalanceAdjustments<T extends { raw_prompt?: string | null }>(rows: T[]): T[] {
+  return rows.filter((t) => !isBalanceAdjustment(t))
+}
+
 // ── Category emojis ───────────────────────────────────────────────────────────
 export const CATEGORY_EMOJI: Record<string, string> = {
   'Makanan & Minuman': '🍜',

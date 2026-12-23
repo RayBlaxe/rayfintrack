@@ -101,8 +101,8 @@ export function ReconcileBalanceModal({ account, open, onClose, onSaved }: Props
                 {formatRupiah(Math.abs(difference))}
               </span>{' '}
               dicatat hari ini sebagai transaksi {difference > 0 ? 'pemasukan' : 'pengeluaran'} &quot;Penyesuaian
-              saldo&quot; (kategori {difference > 0 ? RECONCILE_CATEGORY.INCOME : RECONCILE_CATEGORY.EXPENSE}) dan ikut
-              terhitung di laporan bulan ini.
+              saldo&quot; (kategori {difference > 0 ? RECONCILE_CATEGORY.INCOME : RECONCILE_CATEGORY.EXPENSE}). Saldo
+              dompet berubah, tetapi tidak dihitung di laporan bulanan, anggaran, maupun 50/30/20.
             </>
           )}
         </p>

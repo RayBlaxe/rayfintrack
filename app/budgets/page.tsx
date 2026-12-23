@@ -18,6 +18,7 @@ import { useBudgets } from '@/hooks/useBudgets'
 import { useCategories } from '@/hooks/useCategories'
 import { useTransactions } from '@/hooks/useTransactions'
 import { useDailyBudgetSettings } from '@/hooks/useDailyBudgetSettings'
+import { excludeBalanceAdjustments } from '@/lib/constants'
 import { friendlyTransactionError } from '@/lib/errorMessages'
 import { formatMonthYear, formatRupiah, formatRupiahCompact, getMonthYearKey } from '@/lib/formatters'
 import { deleteBudget, fetchBudgets, insertBudget } from '@/lib/queries'
@@ -124,7 +125,7 @@ export default function BudgetsPage() {
   // Expenses that fall outside any budgeted category this month
   const unbudgetedTotal = useMemo(() => {
     const budgeted = new Set(budgets.map((b) => b.category))
-    return transactions
+    return excludeBalanceAdjustments(transactions)
       .filter((t) => t.flow_type === 'EXPENSE' && !budgeted.has(t.category))
       .reduce((s, t) => s + t.amount, 0)
   }, [transactions, budgets])
@@ -177,7 +178,7 @@ export default function BudgetsPage() {
                     valueClassName: totalLimit > 0 && totalSpent > totalLimit ? 'text-expense' : undefined,
                   },
                   {
-                    label: 'Overbudget',
+                    label: 'Melebihi anggaran',
                     value: pending ? placeholder : `${overBudget} kategori`,
                     valueClassName: overBudget > 0 ? 'text-expense' : undefined,
                   },

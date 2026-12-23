@@ -15,7 +15,12 @@ import {
   RecurringBill,
 } from '@/types'
 import { getStartOfMonth, getEndOfMonth } from '@/lib/formatters'
-import { billDefaultTransactionCategory, TRANSFER_CATEGORIES } from '@/lib/constants'
+import {
+  BALANCE_ADJUSTMENT_MARKER,
+  billDefaultTransactionCategory,
+  isBalanceAdjustment,
+  TRANSFER_CATEGORIES,
+} from '@/lib/constants'
 import { isCardBillType, resolveBillCardAccount } from '@/lib/bankThemes'
 import {
   isMissingUserSettingsTableError,
@@ -255,7 +260,7 @@ export async function fetchExpenseTotalsByMonth(
   for (let from = 0; from < MAX_ROWS; from += PAGE_SIZE) {
     const { data, error } = await sb
       .from('transactions')
-      .select('amount, transaction_date')
+      .select('amount, transaction_date, raw_prompt')
       .eq('flow_type', 'EXPENSE')
       .gte('transaction_date', startDate)
       .lte('transaction_date', endDate)
@@ -265,6 +270,7 @@ export async function fetchExpenseTotalsByMonth(
     if (error) throw error
     const rows = data ?? []
     for (const row of rows) {
+      if (isBalanceAdjustment(row)) continue
       const key = String(row.transaction_date || '').slice(0, 7)
       if (!key) continue
       totals[key] = (totals[key] ?? 0) + Number(row.amount || 0)
@@ -291,13 +297,14 @@ export async function fetchCategorySpending(
 ): Promise<Record<string, number>> {
   const sb = getSupabaseClient()
   const { data, error } = await sb
-    .from('transactions').select('category, amount')
+    .from('transactions').select('category, amount, raw_prompt')
     .eq('flow_type', 'EXPENSE')
     .gte('transaction_date', startDate)
     .lte('transaction_date', endDate)
   if (error) throw error
   const spending: Record<string, number> = {}
   for (const row of data ?? []) {
+    if (isBalanceAdjustment(row)) continue
     spending[row.category] = (spending[row.category] ?? 0) + Number(row.amount)
   }
   return spending
@@ -312,13 +319,14 @@ export async function fetchDailyExpenses(
   const lastDay = new Date(year, month, 0).getDate()
   const endDate = `${year}-${String(month).padStart(2, '0')}-${String(lastDay).padStart(2, '0')}`
   const { data, error } = await sb
-    .from('transactions').select('transaction_date, amount')
+    .from('transactions').select('transaction_date, amount, raw_prompt')
     .eq('flow_type', 'EXPENSE')
     .gte('transaction_date', startDate)
     .lte('transaction_date', endDate)
   if (error) throw error
   const byDay: DailyExpenseMap = {}
   for (const row of data ?? []) {
+    if (isBalanceAdjustment(row)) continue
     byDay[row.transaction_date] = (byDay[row.transaction_date] ?? 0) + Number(row.amount)
   }
   return byDay
@@ -494,7 +502,7 @@ export async function reconcileAccountBalance(
     flow_type: flowType,
     transaction_date: new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Jakarta' }),
     merchant_name: null,
-    raw_prompt: '[Kalibrasi Saldo]',
+    raw_prompt: BALANCE_ADJUSTMENT_MARKER,
   })
 }
 

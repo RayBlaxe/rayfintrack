@@ -7,7 +7,7 @@ import {
   type Part,
 } from '@google/genai'
 import type { SupabaseClient, User } from '@supabase/supabase-js'
-import { CATEGORY_EMOJI, DEFAULT_AI_RULES } from '@/lib/constants'
+import { CATEGORY_EMOJI, DEFAULT_AI_RULES, excludeBalanceAdjustments } from '@/lib/constants'
 import { sanitizeTransactionDate } from '@/lib/formatters'
 import { GEMINI_API_KEY } from '@/lib/supabase/config'
 import { getSupabaseServer } from '@/lib/supabase/server'
@@ -45,15 +45,16 @@ async function getFinancialSnapshotAndUserRules(sb: SupabaseClient, user: User) 
 
     const [{ data: accounts }, { data: txns }, { data: budgets }, { data: rulesData }, { data: customCats }] = await Promise.all([
       sb.from('accounts').select('account_name, current_balance'),
-      sb.from('transactions').select('flow_type, amount, category').gte('transaction_date', startDate).lte('transaction_date', endDate),
+      sb.from('transactions').select('flow_type, amount, category, raw_prompt').gte('transaction_date', startDate).lte('transaction_date', endDate),
       sb.from('budgets').select('category, limit_amount').eq('month_year', monthYear),
       sb.from('user_ai_rules').select('rules_text').eq('user_id', user.id).single(),
       sb.from('user_categories').select('name').eq('user_id', user.id),
     ])
 
     const balances = (accounts ?? []).map((a: any) => `${a.account_name}: Rp ${a.current_balance.toLocaleString('id-ID')}`).join(', ')
-    const totalExpense = (txns ?? []).filter((t: any) => t.flow_type === 'EXPENSE').reduce((s: number, t: any) => s + Number(t.amount), 0)
-    const totalIncome = (txns ?? []).filter((t: any) => t.flow_type === 'INCOME').reduce((s: number, t: any) => s + Number(t.amount), 0)
+    const counted = excludeBalanceAdjustments(txns ?? [])
+    const totalExpense = counted.filter((t: any) => t.flow_type === 'EXPENSE').reduce((s: number, t: any) => s + Number(t.amount), 0)
+    const totalIncome = counted.filter((t: any) => t.flow_type === 'INCOME').reduce((s: number, t: any) => s + Number(t.amount), 0)
     const budgetSummary = (budgets ?? []).map((b: any) => `${b.category}: limit Rp ${b.limit_amount.toLocaleString('id-ID')}`).join(', ')
 
     // Build category list combining default categories with custom categories
@@ -109,7 +110,7 @@ async function generateWithModelFallback(
 
 export async function POST(request: NextRequest) {
   try {
-    // middleware.ts skips /api, so authenticate here before parsing input,
+    // proxy.ts skips /api, so authenticate here before parsing input,
     // querying data or calling the model.
     const sb: SupabaseClient = await getSupabaseServer()
     const { data: { user }, error: authError } = await sb.auth.getUser()

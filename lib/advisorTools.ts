@@ -1,6 +1,7 @@
 import { Type, type FunctionDeclaration } from '@google/genai'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { isDebtAccountName } from '@/lib/bankThemes'
+import { excludeBalanceAdjustments, isBalanceAdjustment } from '@/lib/constants'
 import { countsTowardNetWorth } from '@/lib/financialEngine'
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/
@@ -33,7 +34,7 @@ export const ADVISOR_TOOL_DECLARATIONS: FunctionDeclaration[] = [
   {
     name: 'query_transactions',
     description:
-      'Mengambil daftar transaksi milik pengguna dalam rentang tanggal tertentu (nominal dalam IDR). Mendukung filter kategori, merchant/deskripsi, jenis arus kas, dan batas jumlah data (default 50, maksimal 100, rentang maksimal 400 hari).',
+      'Mengambil daftar transaksi milik pengguna dalam rentang tanggal tertentu (nominal dalam IDR). Mendukung filter kategori, merchant/deskripsi, jenis arus kas, dan batas jumlah data (default 50, maksimal 100, rentang maksimal 400 hari). Baris dengan is_balance_adjustment = true adalah koreksi saldo dompet, bukan pemasukan atau pengeluaran: jangan ikut dijumlahkan.',
     parameters: {
       type: Type.OBJECT,
       properties: {
@@ -207,7 +208,7 @@ async function runQueryTransactions(
 
   let query = sb
     .from('transactions')
-    .select('transaction_date, flow_type, category, amount, merchant_name, description, source_account')
+    .select('transaction_date, flow_type, category, amount, merchant_name, description, source_account, raw_prompt')
     .eq('user_id', userId)
     .gte('transaction_date', effectiveStart)
     .lte('transaction_date', rawEnd)
@@ -245,9 +246,12 @@ async function runQueryTransactions(
 
   const transactions = sliced.map((row) => {
     const amount = Number(row.amount) || 0
-    if (row.flow_type === 'EXPENSE') totalExpense += amount
-    else if (row.flow_type === 'INCOME') totalIncome += amount
-    else if (row.flow_type === 'TRANSFER_INTERNAL') totalTransfer += amount
+    const isAdjustment = isBalanceAdjustment(row)
+    if (!isAdjustment) {
+      if (row.flow_type === 'EXPENSE') totalExpense += amount
+      else if (row.flow_type === 'INCOME') totalIncome += amount
+      else if (row.flow_type === 'TRANSFER_INTERNAL') totalTransfer += amount
+    }
 
     return {
       transaction_date: row.transaction_date,
@@ -257,6 +261,7 @@ async function runQueryTransactions(
       merchant_name: row.merchant_name ?? null,
       description: row.description ?? '',
       source_account: row.source_account ?? 'OTHER',
+      ...(isAdjustment && { is_balance_adjustment: true }),
     }
   })
 
@@ -352,13 +357,13 @@ async function runCompareMonths(
   const [resA, resB] = await Promise.all([
     sb
       .from('transactions')
-      .select('flow_type, category, amount')
+      .select('flow_type, category, amount, raw_prompt')
       .eq('user_id', userId)
       .gte('transaction_date', boundsA.start)
       .lte('transaction_date', boundsA.end),
     sb
       .from('transactions')
-      .select('flow_type, category, amount')
+      .select('flow_type, category, amount, raw_prompt')
       .eq('user_id', userId)
       .gte('transaction_date', boundsB.start)
       .lte('transaction_date', boundsB.end),
@@ -367,8 +372,8 @@ async function runCompareMonths(
   if (resA.error) throw new Error(`compare_months (${monthA}) failed: ${resA.error.message}`)
   if (resB.error) throw new Error(`compare_months (${monthB}) failed: ${resB.error.message}`)
 
-  const summaryA = summarizeMonthRows(monthA, resA.data ?? [])
-  const summaryB = summarizeMonthRows(monthB, resB.data ?? [])
+  const summaryA = summarizeMonthRows(monthA, excludeBalanceAdjustments(resA.data ?? []))
+  const summaryB = summarizeMonthRows(monthB, excludeBalanceAdjustments(resB.data ?? []))
 
   const allCategories = Array.from(
     new Set([...Object.keys(summaryA.by_category), ...Object.keys(summaryB.by_category)])
@@ -551,7 +556,7 @@ async function runGetSpendingAnomalies(
 
   const { data, error } = await sb
     .from('transactions')
-    .select('transaction_date, category, merchant_name, amount')
+    .select('transaction_date, category, merchant_name, amount, raw_prompt')
     .eq('user_id', userId)
     .eq('flow_type', 'EXPENSE')
     .gte('transaction_date', baselineStart)
@@ -561,7 +566,7 @@ async function runGetSpendingAnomalies(
     throw new Error(`get_spending_anomalies failed: ${error.message}`)
   }
 
-  const rows = data ?? []
+  const rows = excludeBalanceAdjustments(data ?? [])
   const baselineMonthSet = new Set(baselineMonths)
   const activeBaselineMonths = new Set<string>()
 

@@ -24,6 +24,7 @@ import { useHistoricalMonthlyExpense } from '@/hooks/useHistoricalMonthlyExpense
 import { useTransactionRange } from '@/hooks/useTransactionRange'
 import { useUserSettings } from '@/hooks/useUserSettings'
 import type { CategoryBucket } from '@/lib/categoryBuckets'
+import { excludeBalanceAdjustments } from '@/lib/constants'
 import { computeNetWorth, resolveCustomBaseline } from '@/lib/financialEngine'
 import {
   MIN_EXPENSES,
@@ -82,7 +83,7 @@ export default function InsightsPage() {
   )
 
   const slices = useMemo(() => {
-    const allExpenses = recent.transactions.filter((t) => t.flow_type === 'EXPENSE')
+    const allExpenses = excludeBalanceAdjustments(recent.transactions).filter((t) => t.flow_type === 'EXPENSE')
     return buildCategorySlices(
       analysis.categories,
       analysis.previous?.categories ?? null,

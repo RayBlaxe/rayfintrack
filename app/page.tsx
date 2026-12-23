@@ -26,6 +26,7 @@ import { useRecurringBills } from '@/hooks/useRecurringBills'
 import { useCategories } from '@/hooks/useCategories'
 import { useHistoricalMonthlyExpense } from '@/hooks/useHistoricalMonthlyExpense'
 import { resolveExpenseBucket, type CategoryBucket } from '@/lib/categoryBuckets'
+import { excludeBalanceAdjustments } from '@/lib/constants'
 import { compute503020, computeFinancialHealthScore, resolveCustomBaseline } from '@/lib/financialEngine'
 import { usePersonalDebtTotal } from '@/hooks/usePersonalDebtTotal'
 import { formatDateShort, formatMonthYear } from '@/lib/formatters'
@@ -107,23 +108,26 @@ export default function DashboardPage() {
     assets,
     unpaidBillsThisMonth
   )
+  // Figures use this; the transaction list below still shows every row.
+  const countedTransactions = useMemo(() => excludeBalanceAdjustments(transactions), [transactions])
+
   const todayExpense = useMemo(() =>
-    transactions
+    countedTransactions
       .filter(t => t.transaction_date === todayStr && t.flow_type === 'EXPENSE')
       .reduce((s, t) => s + t.amount, 0)
-  , [transactions, todayStr])
+  , [countedTransactions, todayStr])
 
   // Food spending today
   const todayFoodExpense = useMemo(() =>
-    transactions
+    countedTransactions
       .filter(t => t.transaction_date === todayStr && t.flow_type === 'EXPENSE' && t.category === 'Makanan & Minuman')
       .reduce((s, t) => s + t.amount, 0)
-  , [transactions, todayStr])
+  , [countedTransactions, todayStr])
 
   // Categorized expenses — bucket comes from the user's category list (defaults +
   // custom), and every category maps to needs or wants so that
   // Needs + Wants always equals total expenses.
-  const expenseOnly = useMemo(() => transactions.filter(t => t.flow_type === 'EXPENSE'), [transactions])
+  const expenseOnly = useMemo(() => countedTransactions.filter(t => t.flow_type === 'EXPENSE'), [countedTransactions])
   const bucketMap = useMemo<Map<string, CategoryBucket>>(
     () => new Map(categories.map((c) => [c.name, c.budget_bucket as CategoryBucket])),
     [categories]
@@ -177,7 +181,7 @@ export default function DashboardPage() {
       metrics.ccDebt,
       personalDebts,
       totalAssetValue,
-      transactions.length === 0 && metrics.totalIncomeThisMonth === 0 && metrics.totalBudgetThisMonth === 0,
+      countedTransactions.length === 0 && metrics.totalIncomeThisMonth === 0 && metrics.totalBudgetThisMonth === 0,
       hasExpenseHistory ? historicalAvgExpense : null
     )
   }, [
@@ -189,7 +193,7 @@ export default function DashboardPage() {
     metrics.ccDebt,
     personalDebts,
     totalAssetValue,
-    transactions.length,
+    countedTransactions.length,
     metrics.totalIncomeThisMonth,
     metrics.totalBudgetThisMonth,
     hasExpenseHistory,
