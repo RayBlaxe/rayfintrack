@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createServerClient } from '@supabase/ssr'
 import { createClient, type User } from '@supabase/supabase-js'
 import { cookies } from 'next/headers'
-import { CATEGORY_EMOJI } from '@/lib/constants'
+import { CATEGORY_EMOJI, INTERNAL_CATEGORIES } from '@/lib/constants'
 import { SUPABASE_URL, SUPABASE_ANON_KEY, SUPABASE_SERVICE_ROLE_KEY } from '@/lib/supabase/config'
 
 async function getAuthUser() {
@@ -84,9 +84,68 @@ async function saveBackup(user: User, categories: CategoryRecord[]) {
   })
 }
 
+/** A column of the user's records that stores a category by name. */
+interface NameColumn {
+  table: 'transactions' | 'budgets'
+  column: 'category' | 'subcategory'
+  /** Only rows filed under this category; used for subcategories. */
+  under?: string
+}
+
+/** Rows per update, small enough for their ids to fit in the request URL. */
+const ID_CHUNK = 100
+
+/**
+ * Move every record from `oldName` to `newName`. All or nothing: when one write
+ * fails, the rows already moved are put back and the error is thrown.
+ */
+async function renameInRecords(userId: string, columns: NameColumn[], oldName: string, newName: string) {
+  const admin = getAdmin()
+  const moved: (NameColumn & { ids: string[] })[] = []
+
+  const write = async ({ table, column }: NameColumn, ids: string[], name: string) => {
+    const { error } = await admin.from(table).update({ [column]: name }).eq('user_id', userId).in('id', ids)
+    if (error) throw error
+  }
+
+  try {
+    for (const target of columns) {
+      // Ids are read first: rows already using the new name must stay put on a revert.
+      const ids: string[] = []
+      for (;;) {
+        let query = admin.from(target.table).select('id').eq('user_id', userId).eq(target.column, oldName)
+        if (target.under) query = query.eq('category', target.under)
+        const { data, error } = await query.order('id').range(ids.length, ids.length + 999)
+        if (error) throw error
+        if (data.length === 0) break
+        ids.push(...data.map((r) => r.id as string))
+      }
+      for (let from = 0; from < ids.length; from += ID_CHUNK) {
+        const chunk = ids.slice(from, from + ID_CHUNK)
+        await write(target, chunk, newName)
+        moved.push({ ...target, ids: chunk })
+      }
+    }
+  } catch (error) {
+    for (const done of moved.reverse()) {
+      await write(done, done.ids, oldName).catch((e) => console.error('[categories] revert failed', e))
+    }
+    throw error
+  }
+}
+
+/** Why the records could not be renamed, in words the user can act on. */
+function renameError(error: { code?: string }, newName: string) {
+  if (error.code === '23505') {
+    return `Sudah ada anggaran "${newName}" di bulan yang sama, jadi nama belum diubah. Hapus salah satu anggarannya dulu.`
+  }
+  if (error.code === '22001') return 'Nama kategori terlalu panjang, maksimal 50 karakter.'
+  return 'Transaksi dan anggaran gagal diperbarui, jadi nama belum diubah. Coba lagi.'
+}
+
 /**
  * Change an existing category in place, found by `id` (or by its old name when it
- * has none). Its subcategories follow a rename.
+ * has none). Its subcategories, transactions and budgets follow a rename.
  */
 async function updateCategory(user: User, id: string, originalName: string, fields: CategoryFields) {
   const admin = getAdmin()
@@ -110,7 +169,7 @@ async function updateCategory(user: User, id: string, originalName: string, fiel
   const oldName = current.name
   const renamed = fields.name !== oldName
   // A custom category may override a built-in one. The built-in name stays in the
-  // list after a rename, so subcategories filed under it stay where they are.
+  // list after a rename, so subcategories and records filed under it stay where they are.
   const overridesBuiltIn = oldName in CATEGORY_EMOJI
 
   if (renamed && fields.name in CATEGORY_EMOJI) {
@@ -141,8 +200,26 @@ async function updateCategory(user: User, id: string, originalName: string, fiel
     }
   }
 
-  const movesChildren = renamed && !overridesBuiltIn
+  const movesUsages = renamed && !overridesBuiltIn
   let saved: CategoryRecord = { ...current, ...fields }
+  let movedChildren: string[] = []
+
+  /** Put the category and its subcategories back as they were. */
+  const revertCategory = async () => {
+    const { name, emoji, color, parent_category, budget_bucket } = current
+    await admin
+      .from('user_categories')
+      .update({ name, emoji, color, parent_category, budget_bucket })
+      .eq('user_id', user.id)
+      .eq('id', current.id)
+    if (movedChildren.length > 0) {
+      await admin
+        .from('user_categories')
+        .update({ parent_category: oldName })
+        .eq('user_id', user.id)
+        .in('id', movedChildren)
+    }
+  }
 
   if (hasTable) {
     const { data, error } = await admin
@@ -158,26 +235,50 @@ async function updateCategory(user: User, id: string, originalName: string, fiel
     if (error) throw error
     saved = data
 
-    if (movesChildren) {
-      const { error: childError } = await admin
+    if (movesUsages) {
+      const { data: children, error: childError } = await admin
         .from('user_categories')
         .update({ parent_category: fields.name })
         .eq('user_id', user.id)
         .eq('parent_category', oldName)
+        .select('id')
       if (childError) {
         // Put the old name back so the subcategories are not left without a parent.
-        await admin.from('user_categories').update({ name: oldName }).eq('user_id', user.id).eq('id', current.id)
+        await revertCategory()
         throw childError
       }
+      movedChildren = children.map((c) => c.id)
     }
   } else if (renamed && backup.some((c) => c.name === fields.name)) {
     return NextResponse.json({ error: DUPLICATE_NAME_ERROR }, { status: 409 })
   }
 
+  if (movesUsages) {
+    // Budgets go first: their one-per-month rule is the likeliest thing to refuse.
+    const columns: NameColumn[] = [
+      { table: 'budgets', column: 'category' },
+      { table: 'transactions', column: 'category' },
+    ]
+    if (current.parent_category) {
+      columns.push({ table: 'transactions', column: 'subcategory', under: current.parent_category })
+    }
+    try {
+      await renameInRecords(user.id, columns, oldName, fields.name)
+    } catch (error) {
+      console.error('[categories] rename failed', error)
+      if (hasTable) await revertCategory()
+      const failure = error as { code?: string }
+      return NextResponse.json(
+        { error: renameError(failure, fields.name) },
+        { status: failure.code === '23505' ? 409 : 500 }
+      )
+    }
+  }
+
   await saveBackup(user, [
     ...backup
       .filter((c) => c.name !== oldName && c.name !== saved.name && !(id && c.id === id))
-      .map((c) => (movesChildren && c.parent_category === oldName ? { ...c, parent_category: saved.name } : c)),
+      .map((c) => (movesUsages && c.parent_category === oldName ? { ...c, parent_category: saved.name } : c)),
     saved
   ])
 
@@ -197,6 +298,10 @@ export async function POST(request: NextRequest) {
 
     if (!name?.trim()) {
       return NextResponse.json({ error: 'Nama kategori wajib diisi' }, { status: 400 })
+    }
+
+    if (INTERNAL_CATEGORIES.includes(name.trim())) {
+      return NextResponse.json({ error: 'Nama itu sudah dipakai kategori bawaan.' }, { status: 409 })
     }
 
     const fields: CategoryFields = {

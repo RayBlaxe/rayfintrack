@@ -15,6 +15,8 @@ interface Props {
   totalBudget: number
   /** How far spending + unpaid bills exceed the budget; > 0 means overbudget. */
   overBudgetAmount: number
+  /** The budget is used up exactly: nothing left, but not over. */
+  budgetExhausted?: boolean
   liquidAssets: number
   daysRemaining: number
   /** True when the dashboard is viewing a past (already completed) month. */
@@ -31,6 +33,7 @@ function getCalculationBasis({
   liquidAssets,
   daysRemaining,
   overBudget,
+  exhausted,
 }: {
   totalBudget: number
   monthExpense: number
@@ -38,6 +41,7 @@ function getCalculationBasis({
   liquidAssets: number
   daysRemaining: number
   overBudget: boolean
+  exhausted: boolean
 }): string {
   const bills = formatRupiahCompact(unpaidBills)
   // Overbudget sentences set two amounts against each other, which compact
@@ -50,6 +54,11 @@ function getCalculationBasis({
   }
 
   const remaining = totalBudget - monthExpense
+  if (exhausted) {
+    return unpaidBills > 0
+      ? `Pengeluaran ${exact(monthExpense)} dan tagihan ${exact(unpaidBills)} yang belum dibayar pas menghabiskan anggaran ${exact(totalBudget)}.`
+      : `Pengeluaran ${exact(monthExpense)} sudah pas dengan anggaran ${exact(totalBudget)}.`
+  }
   if (overBudget) {
     if (remaining >= 0) {
       return `Sisa anggaran ${exact(remaining)} tidak cukup untuk tagihan ${exact(unpaidBills)} yang belum dibayar.`
@@ -71,6 +80,7 @@ export function HeroCard({
   unpaidBillsThisMonth = 0,
   totalBudget,
   overBudgetAmount,
+  budgetExhausted = false,
   liquidAssets,
   daysRemaining,
   isPastMonth = false,
@@ -78,12 +88,15 @@ export function HeroCard({
 }: Props) {
   const netMonth = monthIncome - monthExpense
   const overBudget = !isPastMonth && overBudgetAmount > 0
+  const exhausted = !isPastMonth && budgetExhausted
   const negative = isPastMonth ? netMonth < 0 : overBudget
 
   const label = isPastMonth
     ? `${netMonth < 0 ? 'Defisit' : 'Surplus'} ${periodLabel ?? 'bulan tersebut'}`
     : overBudget
     ? 'Melebihi anggaran bulan ini'
+    : exhausted
+    ? 'Anggaran habis'
     : 'Aman dibelanjakan hari ini'
 
   const amount = isPastMonth ? Math.abs(netMonth) : overBudget ? overBudgetAmount : safeToSpendDaily
@@ -97,6 +110,7 @@ export function HeroCard({
         liquidAssets,
         daysRemaining,
         overBudget,
+        exhausted,
       })
 
   const stats: StatItem[] = [
@@ -122,16 +136,20 @@ export function HeroCard({
         <p
           className={cn(
             'flex items-center gap-1.5 text-sm',
-            overBudget ? 'font-semibold text-hero-expense' : 'text-hero-muted'
+            overBudget
+              ? 'font-semibold text-hero-expense'
+              : exhausted
+              ? 'font-semibold text-hero-warning'
+              : 'text-hero-muted'
           )}
         >
-          {overBudget && <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />}
+          {(overBudget || exhausted) && <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />}
           {label}
         </p>
         <p
           className={cn(
             'mt-1 text-[32px] font-semibold leading-tight tracking-tight tabular-nums sm:text-[40px]',
-            negative ? 'text-hero-expense' : 'text-hero-accent'
+            negative ? 'text-hero-expense' : exhausted ? 'text-hero-warning' : 'text-hero-accent'
           )}
         >
           {negative ? '−' : ''}

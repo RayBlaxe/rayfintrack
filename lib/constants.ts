@@ -64,18 +64,25 @@ export const CREDIT_CARD_ACCOUNTS: AccountName[] = ['MEGA_SYARIAH', 'HONEST_CARD
 // ── Balance adjustments ───────────────────────────────────────────────────────
 /** `raw_prompt` of the entries written by wallet balance calibration. */
 export const BALANCE_ADJUSTMENT_MARKER = '[Kalibrasi Saldo]'
+/** Category the calibration entries are booked under. */
+export const BALANCE_ADJUSTMENT_CATEGORY = 'Penyesuaian Saldo'
+
+/** Written by the app itself; never offered in a category picker or to the AI. */
+export const INTERNAL_CATEGORIES: string[] = [BALANCE_ADJUSTMENT_CATEGORY]
 
 /**
  * A calibration entry corrects a wallet balance; no money was earned or spent.
  * It moves the balance and shows in transaction history, but is left out of
  * income, expense and budget figures.
  */
-export function isBalanceAdjustment(t: { raw_prompt?: string | null }): boolean {
-  return t.raw_prompt === BALANCE_ADJUSTMENT_MARKER
+export function isBalanceAdjustment(t: { raw_prompt?: string | null; category?: string | null }): boolean {
+  return t.raw_prompt === BALANCE_ADJUSTMENT_MARKER || t.category === BALANCE_ADJUSTMENT_CATEGORY
 }
 
 /** The rows that count in reports. */
-export function excludeBalanceAdjustments<T extends { raw_prompt?: string | null }>(rows: T[]): T[] {
+export function excludeBalanceAdjustments<T extends { raw_prompt?: string | null; category?: string | null }>(
+  rows: T[]
+): T[] {
   return rows.filter((t) => !isBalanceAdjustment(t))
 }
 
@@ -86,6 +93,7 @@ export const CATEGORY_EMOJI: Record<string, string> = {
   'Belanja': '🛍️',
   'Belanja Online': '🛒',
   'Hiburan': '🎮',
+  'AI & Langganan Digital': '🤖',
   'Kesehatan': '💊',
   'Pendidikan': '📚',
   'Tagihan & Utilitas': '💡',
@@ -97,6 +105,7 @@ export const CATEGORY_EMOJI: Record<string, string> = {
   'Gaji': '💼',
   'Freelance': '💻',
   'Bisnis': '🏢',
+  'Cashback': '💵',
   'Asuransi': '🛡️',
   'Olahraga': '🏋️',
   'Perawatan Diri': '💆',
@@ -106,9 +115,12 @@ export const CATEGORY_EMOJI: Record<string, string> = {
   'Hadiah & Donasi': '🎁',
   'Perjalanan': '✈️',
   'Cicilan': '💳',
+  'Pelunasan Utang': '💸',
+  'Biaya Admin': '🏦',
   'Operasional': '⚙️',
   'Komitmen Keluarga': '👨‍👩‍👧',
   'Lifestyle & Dating': '💃',
+  [BALANCE_ADJUSTMENT_CATEGORY]: '⚖️',
   'Lainnya': '📦',
 }
 
@@ -119,6 +131,7 @@ export const CATEGORY_COLORS: Record<string, string> = {
   'Belanja': '#45B7D1',
   'Belanja Online': '#38BDF8',
   'Hiburan': '#96CEB4',
+  'AI & Langganan Digital': '#8B5CF6',
   'Kesehatan': '#FFEAA7',
   'Pendidikan': '#DDA0DD',
   'Tagihan & Utilitas': '#98D8C8',
@@ -130,6 +143,7 @@ export const CATEGORY_COLORS: Record<string, string> = {
   'Gaji': '#7BC8A4',
   'Freelance': '#A78BFA',
   'Bisnis': '#F4A460',
+  'Cashback': '#34D399',
   'Asuransi': '#B0C4DE',
   'Olahraga': '#FF8C00',
   'Perawatan Diri': '#FFB6C1',
@@ -139,9 +153,12 @@ export const CATEGORY_COLORS: Record<string, string> = {
   'Hadiah & Donasi': '#FF69B4',
   'Perjalanan': '#00CED1',
   'Cicilan': '#FF4500',
+  'Pelunasan Utang': '#E879F9',
+  'Biaya Admin': '#A8A29E',
   'Operasional': '#6366F1',
   'Komitmen Keluarga': '#F472B6',
   'Lifestyle & Dating': '#FB923C',
+  [BALANCE_ADJUSTMENT_CATEGORY]: '#64748B',
   'Lainnya': '#94A3B8',
 }
 
@@ -155,12 +172,14 @@ export const NEEDS_CATEGORIES: string[] = [
   'Rumah Tangga',
   'Pendidikan',
   'Cicilan',
+  'Pelunasan Utang',
+  'Biaya Admin',
   'Operasional',
   'Komitmen Keluarga',
 ]
 
 /** Categories that only make sense for INCOME transactions. */
-export const INCOME_CATEGORIES: string[] = ['Pemasukan', 'Gaji', 'Freelance', 'Bisnis']
+export const INCOME_CATEGORIES: string[] = ['Pemasukan', 'Gaji', 'Freelance', 'Bisnis', 'Cashback']
 
 /** Categories used for internal wallet transfers. */
 export const TRANSFER_CATEGORIES: string[] = ['Transfer Internal', 'Transfer']
@@ -172,6 +191,7 @@ export const WANTS_CATEGORIES: string[] = [
   'Belanja',
   'Belanja Online',
   'Hiburan',
+  'AI & Langganan Digital',
   'Olahraga',
   'Perawatan Diri',
   'Elektronik',

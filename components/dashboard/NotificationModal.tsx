@@ -33,6 +33,8 @@ interface Props {
   todayFoodExpense: number
   foodDailyLimit: number
   safeToSpendDaily: number
+  /** This month's total budget is used up exactly. */
+  budgetExhausted?: boolean
   onUnreadCountChange?: (count: number) => void
 }
 
@@ -47,6 +49,7 @@ export function NotificationModal({
   todayFoodExpense,
   foodDailyLimit,
   safeToSpendDaily,
+  budgetExhausted = false,
   onUnreadCountChange,
 }: Props) {
   const [readIds, setReadIds] = useState<string[]>([])
@@ -92,7 +95,7 @@ export function NotificationModal({
         list.push({
           id: `food-warn-${now.toISOString().split('T')[0]}`,
           type: 'WARNING',
-          title: 'Mendekati Limit Makan Hari Ini',
+          title: todayFoodExpense === foodDailyLimit ? 'Limit Makan Hari Ini Habis' : 'Mendekati Limit Makan Hari Ini',
           message: `Sudah terpakai ${formatRupiah(todayFoodExpense)} dari limit harian ${formatRupiah(foodDailyLimit)}. Sisa alokasi ${formatRupiah(foodDailyLimit - todayFoodExpense)}.`,
           timestamp: timeStr,
         })
@@ -101,12 +104,20 @@ export function NotificationModal({
 
     // 2. Overbudget Categories (Monthly)
     budgets.forEach((b) => {
-      if (b.pct >= 100) {
+      if (b.remaining < 0) {
         list.push({
           id: `budget-over-${b.category}`,
           type: 'DANGER',
           title: `Melebihi anggaran: ${b.category}`,
-          message: `Pengeluaran sudah mencapai ${formatRupiah(b.spent)} dari anggaran ${formatRupiah(b.limit_amount)}. Melebihi anggaran sebesar ${formatRupiah(b.spent - b.limit_amount)}.`,
+          message: `Pengeluaran sudah mencapai ${formatRupiah(b.spent)} dari anggaran ${formatRupiah(b.limit_amount)}. Melebihi anggaran sebesar ${formatRupiah(-b.remaining)}.`,
+          timestamp: 'Bulan ini',
+        })
+      } else if (b.remaining === 0) {
+        list.push({
+          id: `budget-spent-${b.category}`,
+          type: 'WARNING',
+          title: `Anggaran habis: ${b.category}`,
+          message: `Anggaran ${formatRupiah(b.limit_amount)} sudah terpakai seluruhnya. Tidak ada sisa untuk bulan ini.`,
           timestamp: 'Bulan ini',
         })
       } else if (b.pct >= 85) {
@@ -130,6 +141,14 @@ export function NotificationModal({
         message: 'Pengeluaran bulan ini beserta tagihan yang belum dibayar sudah melampaui total pagu anggaran. Disarankan rem pengeluaran non-primer.',
         timestamp: timeStr,
       })
+    } else if (budgetExhausted) {
+      list.push({
+        id: `safe-to-spend-spent-${getMonthYearKey(now)}`,
+        type: 'WARNING',
+        title: 'Anggaran Bulanan Habis',
+        message: 'Pengeluaran bulan ini beserta tagihan yang belum dibayar sudah pas dengan total pagu anggaran. Tidak ada sisa untuk dibelanjakan.',
+        timestamp: timeStr,
+      })
     }
 
     // 4. CC Debt
@@ -151,7 +170,7 @@ export function NotificationModal({
 
     const unread = list.filter((n) => !readIds.includes(n.id)).length
     onUnreadCountChange?.(unread)
-  }, [budgets, accounts, goals, todayFoodExpense, foodDailyLimit, safeToSpendDaily, readIds, onUnreadCountChange])
+  }, [budgets, accounts, goals, todayFoodExpense, foodDailyLimit, safeToSpendDaily, budgetExhausted, readIds, onUnreadCountChange])
 
   const handleMarkAllAsRead = () => {
     const allIds = notifications.map((n) => n.id)

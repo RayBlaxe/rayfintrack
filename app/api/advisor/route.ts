@@ -7,7 +7,7 @@ import {
   type Part,
 } from '@google/genai'
 import type { SupabaseClient, User } from '@supabase/supabase-js'
-import { CATEGORY_EMOJI, DEFAULT_AI_RULES, excludeBalanceAdjustments } from '@/lib/constants'
+import { CATEGORY_EMOJI, DEFAULT_AI_RULES, INTERNAL_CATEGORIES, excludeBalanceAdjustments } from '@/lib/constants'
 import { sanitizeTransactionDate } from '@/lib/formatters'
 import { GEMINI_API_KEY } from '@/lib/supabase/config'
 import { getSupabaseServer } from '@/lib/supabase/server'
@@ -35,6 +35,9 @@ const ACCOUNT_ENUM = [
 
 const FLOW_ENUM = ['EXPENSE', 'INCOME', 'TRANSFER_INTERNAL']
 
+/** Built-in categories the model may pick from. */
+const DEFAULT_CATEGORY_ENUM = Object.keys(CATEGORY_EMOJI).filter((name) => !INTERNAL_CATEGORIES.includes(name))
+
 async function getFinancialSnapshotAndUserRules(sb: SupabaseClient, user: User) {
   try {
     const now = new Date()
@@ -58,9 +61,10 @@ async function getFinancialSnapshotAndUserRules(sb: SupabaseClient, user: User) 
     const budgetSummary = (budgets ?? []).map((b: any) => `${b.category}: limit Rp ${b.limit_amount.toLocaleString('id-ID')}`).join(', ')
 
     // Build category list combining default categories with custom categories
-    const defaultCategories = Object.keys(CATEGORY_EMOJI)
-    const userCategories = (customCats ?? []).map((c: any) => c.name).filter(Boolean)
-    const combinedCategories = Array.from(new Set([...defaultCategories, ...userCategories]))
+    const userCategories = (customCats ?? [])
+      .map((c: any) => c.name)
+      .filter((name: string) => name && !INTERNAL_CATEGORIES.includes(name))
+    const combinedCategories = Array.from(new Set([...DEFAULT_CATEGORY_ENUM, ...userCategories]))
 
     // Get custom user AI rules
     let userRulesText = rulesData?.rules_text
@@ -82,7 +86,7 @@ async function getFinancialSnapshotAndUserRules(sb: SupabaseClient, user: User) 
     return {
       snapshot:'Snapshot keuangan tidak tersedia.',
       userRulesText: DEFAULT_AI_RULES,
-      categories: Object.keys(CATEGORY_EMOJI),
+      categories: DEFAULT_CATEGORY_ENUM,
     }
   }
 }

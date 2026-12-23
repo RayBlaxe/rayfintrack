@@ -15,6 +15,7 @@ interface Props {
   todayFoodExpense?: number
   foodDailyLimit?: number
   safeToSpendDaily?: number
+  budgetExhausted?: boolean
   /** Slot for the month picker. */
   month?: ReactNode
 }
@@ -35,6 +36,7 @@ export function DashboardHeader({
   todayFoodExpense = 0,
   foodDailyLimit = 50000,
   safeToSpendDaily = 0,
+  budgetExhausted = false,
   month,
 }: Props) {
   const { user, isLoading } = useAuth()
@@ -97,6 +99,7 @@ export function DashboardHeader({
         todayFoodExpense={todayFoodExpense}
         foodDailyLimit={foodDailyLimit}
         safeToSpendDaily={safeToSpendDaily}
+        budgetExhausted={budgetExhausted}
         onUnreadCountChange={setUnreadCount}
       />
     </>

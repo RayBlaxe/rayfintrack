@@ -1,5 +1,6 @@
 import {
   INCOME_CATEGORIES,
+  INTERNAL_CATEGORIES,
   TRANSFER_CATEGORIES,
   NEEDS_CATEGORIES,
   WANTS_CATEGORIES,
@@ -10,7 +11,7 @@ export type ExpenseBucket = 'needs' | 'wants' | 'savings'
 export type CategoryBucket = 'needs' | 'wants' | 'savings'
 
 /** Categories that represent saving/investing rather than consumption. */
-export const SAVINGS_CATEGORIES: string[] = ['Investasi', 'Tabungan']
+export const SAVINGS_CATEGORIES: string[] = ['Investasi', 'Tabungan', ...INTERNAL_CATEGORIES]
 
 /**
  * Map an EXPENSE category to a 50/30/20 bucket.
@@ -39,8 +40,10 @@ export function resolveExpenseBucket(
  *  - EXPENSE hides income & internal-transfer categories
  *  - INCOME shows only income categories (+ Lainnya)
  *  - TRANSFER_INTERNAL shows only transfer categories
+ * Internal categories are never offered.
  */
 export function isCategoryAllowedForFlow(name: string, flowType: FlowType): boolean {
+  if (INTERNAL_CATEGORIES.includes(name)) return false
   if (flowType === 'INCOME') {
     return INCOME_CATEGORIES.includes(name) || name === 'Lainnya'
   }

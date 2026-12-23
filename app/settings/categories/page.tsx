@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/button'
 import { Switch } from '@/components/ui/switch'
 import { useConfirmDelete } from '@/components/wallets/useConfirmDelete'
 import { useCategories, AppCategory } from '@/hooks/useCategories'
+import { CATEGORY_EMOJI } from '@/lib/constants'
 import { friendlyTransactionError } from '@/lib/errorMessages'
 import { cn } from '@/lib/utils'
 
@@ -256,7 +257,9 @@ export default function CategoriesPage() {
               label={isSubcategory ? 'Nama subkategori' : 'Nama kategori'}
               hint={
                 editingCat && name.trim() !== editingCat.name
-                  ? `Transaksi dan anggaran lama tetap memakai nama "${editingCat.name}".`
+                  ? editingCat.name in CATEGORY_EMOJI
+                    ? `"${editingCat.name}" tetap ada sebagai kategori bawaan, jadi transaksi dan anggaran lama tetap memakainya.`
+                    : `Transaksi dan anggaran yang memakai "${editingCat.name}" ikut berganti nama.`
                   : undefined
               }
             >

@@ -7,6 +7,7 @@ import { triggerRefresh } from '@/lib/realtimeEvents'
 import { friendlyTransactionError } from '@/lib/errorMessages'
 import { formatRupiah, formatRupiahCompact } from '@/lib/formatters'
 import { useCategories } from '@/hooks/useCategories'
+import { isCategoryAllowedForFlow } from '@/lib/categoryBuckets'
 import { FIELD_CLASS, FormDialog, FormError, FormField } from '@/components/shared/FormDialog'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
@@ -35,9 +36,9 @@ export function AddBudgetModal({
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
 
-  // Filter top-level categories that aren't already budgeted this month
+  // Top-level spending categories that aren't already budgeted this month
   const availableCategories = categories.filter(
-    (c) => !c.parent_category && !existingCategories.includes(c.name)
+    (c) => !c.parent_category && isCategoryAllowedForFlow(c.name, 'EXPENSE') && !existingCategories.includes(c.name)
   )
 
   React.useEffect(() => {

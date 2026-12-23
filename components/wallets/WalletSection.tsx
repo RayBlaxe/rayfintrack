@@ -5,7 +5,7 @@ import type { Account } from '@/types'
 import { BankLogo } from '@/components/shared/BankLogo'
 import { ExpandableRow } from '@/components/wallets/ExpandableRow'
 import { walletName, walletType } from '@/components/wallets/walletDisplay'
-import { getAccountTypeLabel, isDebtAccountType } from '@/lib/bankThemes'
+import { getAccountTypeLabel, getBankTheme, isDebtAccountType } from '@/lib/bankThemes'
 import { formatRupiah, formatRupiahCompact } from '@/lib/formatters'
 import { cn } from '@/lib/utils'
 
@@ -32,7 +32,8 @@ function WalletRow({ account, onReconcile, onEdit, onDelete }: { account: Accoun
 
   return (
     <ExpandableRow
-      mark={<BankLogo name={account.account_name} size="sm" className="h-9 w-12 rounded-lg" />}
+      mark={<BankLogo name={account.account_name} variant={isDebtAccountType(type) ? 'card' : 'brand'} />}
+      accentColor={getBankTheme(account.account_name).primaryColor}
       title={walletName(account.account_name)}
       meta={owes ? `${getAccountTypeLabel(type)} · Terutang` : getAccountTypeLabel(type)}
       amount={formatRupiah(balance)}

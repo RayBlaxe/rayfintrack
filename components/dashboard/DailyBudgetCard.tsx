@@ -16,6 +16,8 @@ interface Props {
   safeToSpendDaily: number
   /** How far the month is over budget (spending + unpaid bills); 0 when within it. */
   overBudgetAmount: number
+  /** The month's budget is used up exactly: nothing left, but not over. */
+  budgetExhausted?: boolean
   /** False when the user has no monthly category budget at all. */
   hasMonthlyBudget?: boolean
 }
@@ -34,17 +36,25 @@ function BudgetRow({
   /** No budget is left to back the limit, so it reads as a target, not as money remaining. */
   monthOverBudget?: boolean
 }) {
-  const remaining = limit - spent
+  const remaining = Math.round((limit - spent) * 100) / 100
   const isOver = remaining < 0
+  const isSpent = limit > 0 && remaining === 0
   const pct = limit > 0 ? (spent / limit) * 100 : isOver ? 100 : 0
 
   return (
     <div className="py-4 first:pt-0 last:pb-0">
       <div className="flex items-baseline justify-between gap-3">
         <p className="text-sm font-medium text-foreground">{label}</p>
-        <p className={cn('shrink-0 text-sm font-semibold tabular-nums', isOver ? 'text-expense' : 'text-foreground')}>
+        <p
+          className={cn(
+            'shrink-0 text-sm font-semibold tabular-nums',
+            isOver ? 'text-expense' : isSpent ? 'text-warning' : 'text-foreground'
+          )}
+        >
           {isOver
             ? `Lebih ${formatRupiahCompact(-remaining)}`
+            : isSpent
+            ? 'Anggaran habis'
             : monthOverBudget
             ? `Target ${formatRupiahCompact(limit)}`
             : `Sisa ${formatRupiahCompact(remaining)}`}
@@ -54,7 +64,7 @@ function BudgetRow({
         <Meter
           value={pct}
           label={`${label} terpakai`}
-          className={isOver ? 'bg-expense' : pct > 80 ? 'bg-warning' : 'bg-primary'}
+          className={isOver ? 'bg-expense' : isSpent || pct > 80 ? 'bg-warning' : 'bg-primary'}
         />
       </div>
       <p className="mt-2 text-xs tabular-nums text-muted-foreground">
@@ -72,6 +82,7 @@ export function DailyBudgetCard({
   todayTotalExpense,
   safeToSpendDaily,
   overBudgetAmount,
+  budgetExhausted = false,
   hasMonthlyBudget = true,
 }: Props) {
   const { settings, updateSettings } = useDailyBudgetSettings()
@@ -85,6 +96,7 @@ export function DailyBudgetCard({
     ? Math.max(safeToSpendDaily + todayTotalExpense, 0)
     : settings.generalDailyLimit
   const isMonthOverBudget = overBudgetAmount > 0
+  const noBudgetLeft = isMonthOverBudget || budgetExhausted
   const foodAboveSafe = hasMonthlyBudget && foodLimit > 0 && foodLimit > safeToSpendDaily
 
   return (
@@ -112,11 +124,11 @@ export function DailyBudgetCard({
           label="Makanan & minuman"
           spent={todayFoodExpense}
           limit={foodLimit}
-          monthOverBudget={isMonthOverBudget}
+          monthOverBudget={noBudgetLeft}
           note={
             foodAboveSafe &&
-            (isMonthOverBudget
-              ? 'Anggaran bulan ini sudah terlampaui, jadi target makan ini tidak lagi tertutup anggaran.'
+            (noBudgetLeft
+              ? `Anggaran bulan ini sudah ${isMonthOverBudget ? 'terlampaui' : 'habis'}, jadi target makan ini tidak lagi tertutup anggaran.`
               : `Target makan lebih besar dari batas aman hari ini (${formatRupiahCompact(safeToSpendDaily)}).`)
           }
         />
@@ -150,12 +162,23 @@ export function DailyBudgetCard({
               bulan ini sudah terlampaui.
             </p>
           </div>
+        ) : settings.useAutoGeneral && budgetExhausted ? (
+          <div className="pt-4">
+            <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+              <p className="text-sm font-medium text-foreground">Status bulan ini</p>
+              <p className="text-sm font-semibold text-warning">Anggaran habis</p>
+            </div>
+            <p className="mt-2 text-xs tabular-nums text-muted-foreground">
+              Terpakai hari ini {formatRupiahCompact(todayTotalExpense)}. Tidak ada sisa untuk dibelanjakan karena
+              anggaran bulan ini sudah habis.
+            </p>
+          </div>
         ) : (
           <BudgetRow
             label="Total hari ini"
             spent={todayTotalExpense}
             limit={generalLimit}
-            monthOverBudget={isMonthOverBudget}
+            monthOverBudget={noBudgetLeft}
             note={settings.useAutoGeneral ? 'Batas otomatis dari sisa anggaran bulan ini.' : undefined}
           />
         )}

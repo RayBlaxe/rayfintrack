@@ -120,7 +120,8 @@ export default function BudgetsPage() {
 
   const totalLimit = budgets.reduce((s, b) => s + b.limit_amount, 0)
   const totalSpent = budgets.reduce((s, b) => s + b.spent, 0)
-  const overBudget = budgets.filter((b) => b.pct >= 100).length
+  const overBudget = budgets.filter((b) => b.remaining < 0).length
+  const spentOut = budgets.filter((b) => b.remaining === 0).length
 
   // Expenses that fall outside any budgeted category this month
   const unbudgetedTotal = useMemo(() => {
@@ -181,6 +182,10 @@ export default function BudgetsPage() {
                     label: 'Melebihi anggaran',
                     value: pending ? placeholder : `${overBudget} kategori`,
                     valueClassName: overBudget > 0 ? 'text-expense' : undefined,
+                    hint:
+                      !pending && spentOut > 0 ? (
+                        <span className="text-warning">{spentOut} anggaran habis</span>
+                      ) : undefined,
                   },
                 ]}
               />

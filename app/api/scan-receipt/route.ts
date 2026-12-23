@@ -9,7 +9,8 @@ const CATEGORY_ENUM = [
   'Makanan & Minuman','Transportasi','Belanja','Belanja Online','Hiburan','Kesehatan',
   'Pendidikan','Tagihan & Utilitas','Rumah Tangga','Asuransi','Olahraga','Perawatan Diri',
   'Elektronik','Pakaian','Hadiah & Donasi','Perjalanan','Cicilan','Operasional',
-  'Komitmen Keluarga','Lifestyle & Dating','Investasi','Tabungan','Lainnya',
+  'Komitmen Keluarga','Lifestyle & Dating','AI & Langganan Digital','Biaya Admin',
+  'Pelunasan Utang','Investasi','Tabungan','Lainnya',
 ]
 
 const ALLOWED_MIME_TYPES = new Set([

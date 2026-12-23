@@ -1,6 +1,6 @@
 'use client'
 
-import { useId, useState, type ReactNode } from 'react'
+import { useId, useState, type CSSProperties, type ReactNode } from 'react'
 import { ChevronDown, type LucideIcon } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
@@ -23,6 +23,8 @@ interface Props {
   titleClassName?: string
   amountClassName?: string
   actions: RowAction[]
+  /** Brand color for a left accent and a faint wash behind the row. */
+  accentColor?: string
 }
 
 /** A flat list row that opens its actions underneath. Render inside a <ul>. */
@@ -35,6 +37,7 @@ export function ExpandableRow({
   titleClassName = 'text-foreground',
   amountClassName = 'text-foreground',
   actions,
+  accentColor,
 }: Props) {
   const [open, setOpen] = useState(false)
   const panelId = useId()
@@ -46,7 +49,12 @@ export function ExpandableRow({
         onClick={() => setOpen((prev) => !prev)}
         aria-expanded={open}
         aria-controls={panelId}
-        className="flex w-full items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-surface-2/60 focus-visible:-outline-offset-2 md:px-5"
+        style={accentColor ? ({ '--brand': accentColor } as CSSProperties) : undefined}
+        className={cn(
+          'flex w-full items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-surface-2/60 focus-visible:-outline-offset-2 md:px-5',
+          accentColor &&
+            'relative bg-[linear-gradient(90deg,color-mix(in_srgb,var(--brand)_9%,transparent),transparent_55%)] before:absolute before:inset-y-3 before:left-0 before:w-[3px] before:rounded-r-full before:bg-[var(--brand)]'
+        )}
       >
         {mark && (
           <span aria-hidden="true" className="flex shrink-0">

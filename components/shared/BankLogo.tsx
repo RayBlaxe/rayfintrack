@@ -1,19 +1,28 @@
 'use client'
 
-import React, { useState } from 'react'
+import React, { useState, type CSSProperties } from 'react'
 import { Banknote, CreditCard, TrendingUp, Ticket } from 'lucide-react'
+import { getBankTheme } from '@/lib/bankThemes'
 import { cn } from '@/lib/utils'
 
 interface BankLogoProps {
   name: string
   className?: string
   size?: 'sm' | 'md' | 'lg' | 'xl'
+  /**
+   * `brand` is the 40px tile in the brand color used by wallet rows; `card`
+   * draws it as a small payment card. Both ignore `size`.
+   */
+  variant?: 'plain' | 'brand' | 'card'
 }
 
-type LogoResolution =
-  | { kind: 'image'; src: string }
-  | { kind: 'icon'; variant: 'cash' | 'investment' | 'card' | 'voucher' }
-  | { kind: 'monogram' }
+type IconVariant = 'cash' | 'investment' | 'card' | 'voucher'
+
+/** Logo files are tried in order; the icon or monogram shows when none of them loads. */
+interface LogoResolution {
+  sources: string[]
+  icon?: IconVariant
+}
 
 const SIZE_MAP: Record<
   NonNullable<BankLogoProps['size']>,
@@ -28,6 +37,12 @@ const SIZE_MAP: Record<
 const IMAGE_TILE_BASE =
   'bg-[#FAFBFC] dark:bg-[#F3F5F8] ring-1 ring-inset ring-slate-900/[0.08] dark:ring-white/30 shadow-[0_1px_2px_rgba(15,23,42,0.06),0_2px_4px_-1px_rgba(15,23,42,0.04)] dark:shadow-[0_1px_3px_rgba(0,0,0,0.35),inset_0_1px_0_rgba(255,255,255,0.65)]'
 
+// Both read `--brand`; mixing with the theme tokens keeps them legible in light and dark.
+const BRAND_TILE =
+  'bg-[color-mix(in_srgb,var(--brand)_14%,var(--card))] text-[color:color-mix(in_srgb,var(--brand)_60%,var(--foreground))] ring-[color:color-mix(in_srgb,var(--brand)_35%,transparent)]'
+const CARD_TILE =
+  'bg-[linear-gradient(135deg,var(--brand),color-mix(in_srgb,var(--brand)_45%,black))] text-white ring-white/20 shadow-sm'
+
 const MONOGRAM_PALETTES = [
   'bg-slate-100 text-slate-700 ring-slate-900/10 dark:bg-slate-800/90 dark:text-slate-200 dark:ring-white/15',
   'bg-sky-50 text-sky-800 ring-sky-600/15 dark:bg-sky-950/80 dark:text-sky-300 dark:ring-sky-400/20',
@@ -40,45 +55,54 @@ const MONOGRAM_PALETTES = [
 function resolveLogo(name: string): LogoResolution {
   const norm = (name || '').toUpperCase().trim()
 
-  if (norm.includes('BCA')) return { kind: 'image', src: '/logos/bca.svg' }
-  if (norm.includes('SEABANK') || norm.includes('SEA')) return { kind: 'image', src: '/logos/seabank.svg' }
-  if (norm.includes('MANDIRI')) return { kind: 'image', src: '/logos/mandiri.svg' }
-  if (norm.includes('BNI')) return { kind: 'image', src: '/logos/bni.svg' }
-  if (norm.includes('BRI')) return { kind: 'image', src: '/logos/bri.svg' }
-  if (norm.includes('JAGO')) return { kind: 'image', src: '/logos/jago.svg' }
-  if (norm.includes('CIMB') || norm.includes('OCTO')) return { kind: 'image', src: '/logos/cimb.svg' }
-  if (norm.includes('BSI') || norm.includes('SYARIAH INDONESIA')) return { kind: 'image', src: '/logos/bsi.svg' }
-  if (norm.includes('GOPAY') || norm.includes('GO-PAY')) return { kind: 'image', src: '/logos/gopay.svg' }
-  if (norm.includes('PAYLATER') || norm.includes('SPAYLATER')) return { kind: 'icon', variant: 'card' }
-  if (norm.includes('SHOPEEPAY') || norm.includes('SHOPEE')) return { kind: 'image', src: '/logos/shopee.svg' }
-  if (norm.includes('DANA')) return { kind: 'image', src: '/logos/dana.svg' }
-  if (norm.includes('OVO')) return { kind: 'image', src: '/logos/ovo.svg' }
+  const image = (...files: string[]) => ({ sources: files.map((file) => `/logos/${file}.svg`) })
+
+  if (norm.includes('BCA')) return image('bca')
+  if (norm.includes('SEABANK') || norm.includes('SEA')) return image('seabank')
+  if (norm.includes('MANDIRI')) return image('mandiri')
+  if (norm.includes('BNI')) return image('bni')
+  if (norm.includes('BRI')) return image('bri')
+  if (norm.includes('JAGO')) return image('jago')
+  if (norm.includes('CIMB') || norm.includes('OCTO')) return image('cimb')
+  if (norm.includes('BSI') || norm.includes('SYARIAH INDONESIA')) return image('bsi')
+  if (norm.includes('GOPAY') || norm.includes('GO-PAY')) return image('gopay')
+  if (norm.includes('PAYLATER')) return { ...image('spaylater'), icon: 'card' }
+  if (norm.includes('SHOPEEPAY') || norm.includes('SHOPEE')) return image('shopee')
+  if (norm.includes('DANA')) return image('dana')
+  if (norm.includes('OVO')) return image('ovo')
 
   if (norm.includes('CASH') || norm.includes('TUNAI') || norm.includes('DOMPET')) {
-    return { kind: 'icon', variant: 'cash' }
+    return { sources: [], icon: 'cash' }
   }
 
-  if (norm.includes('STOCKBIT') || norm.includes('RDN') || norm.includes('INVESTASI') || norm.includes('BIBIT')) {
-    return { kind: 'icon', variant: 'investment' }
-  }
+  if (norm.includes('STOCKBIT') || norm.includes('RDN')) return { ...image('stockbit'), icon: 'investment' }
+  if (norm.includes('INVESTASI') || norm.includes('BIBIT')) return { sources: [], icon: 'investment' }
 
-  if (norm.includes('VOUCHER')) return { kind: 'icon', variant: 'voucher' }
+  if (norm.includes('VOUCHER')) return { ...image('voucher-map'), icon: 'voucher' }
 
-  if (norm.includes('VISA')) return { kind: 'image', src: '/logos/visa.svg' }
-  if (norm.includes('MASTER') || norm.includes('HONEST')) return { kind: 'image', src: '/logos/mastercard.svg' }
+  if (norm.includes('HONEST')) return { ...image('honest', 'mastercard'), icon: 'card' }
+  if (norm.includes('MEGA')) return { ...image('mega-syariah'), icon: 'card' }
+  if (norm.includes('VISA')) return image('visa')
+  if (norm.includes('MASTER')) return image('mastercard')
 
   if (
     norm.includes('CARD') ||
     norm.includes('CREDIT') ||
     norm.includes('KREDIT') ||
     norm.includes('KARTU') ||
-    norm.includes('MEGA') ||
     norm.includes('CICILAN')
   ) {
-    return { kind: 'icon', variant: 'card' }
+    return { sources: [], icon: 'card' }
   }
 
-  return { kind: 'monogram' }
+  return { sources: [] }
+}
+
+const ICONS: Record<IconVariant, typeof CreditCard> = {
+  cash: Banknote,
+  investment: TrendingUp,
+  card: CreditCard,
+  voucher: Ticket,
 }
 
 function getMonogram(name: string): string {
@@ -106,15 +130,67 @@ function getPaletteClass(name: string): string {
   return MONOGRAM_PALETTES[hash % MONOGRAM_PALETTES.length]
 }
 
-export function BankLogo({ name, className = '', size = 'md' }: BankLogoProps) {
-  const [failedSrc, setFailedSrc] = useState<string | null>(null)
+export function BankLogo({ name, className = '', size = 'md', variant = 'plain' }: BankLogoProps) {
+  const [failed, setFailed] = useState<string[]>([])
   const sizeToken = SIZE_MAP[size]
-  const resolved = resolveLogo(name)
+  const { sources, icon } = resolveLogo(name)
+  const src = sources.find((source) => !failed.includes(source))
   const displayName = name || 'Akun'
+  const Icon = icon ? ICONS[icon] : null
 
-  if (resolved.kind === 'image' && failedSrc !== resolved.src) {
+  // Empty alt: a missing file must not flash alt text before the fallback takes over.
+  const image = src ? (
+    // eslint-disable-next-line @next/next/no-img-element
+    <img
+      key={src}
+      src={src}
+      alt=""
+      loading="lazy"
+      draggable={false}
+      onError={() => setFailed((prev) => [...prev, src])}
+      className="h-full w-full object-contain select-none"
+    />
+  ) : null
+
+  if (variant !== 'plain') {
+    const card = variant === 'card'
     return (
       <div
+        role="img"
+        aria-label={displayName}
+        style={{ '--brand': getBankTheme(name).primaryColor } as CSSProperties}
+        className={cn(
+          'relative inline-flex h-10 w-12 shrink-0 items-center justify-center overflow-hidden rounded-[10px] ring-1 ring-inset select-none',
+          card ? CARD_TILE : BRAND_TILE,
+          className
+        )}
+      >
+        {card && <span aria-hidden="true" className="absolute left-1.5 top-1.5 h-2 w-2.5 rounded-[2px] bg-amber-200/90" />}
+        {image ? (
+          // Logos are drawn for light surfaces, so they keep a white plate.
+          <span className={cn('flex bg-white', card ? 'absolute bottom-1 right-1 h-4 w-7 rounded p-0.5' : 'h-7 w-10 rounded-md p-1')}>
+            {image}
+          </span>
+        ) : Icon ? (
+          <Icon
+            className={card ? 'absolute bottom-1.5 right-1.5 h-4 w-4' : 'h-5 w-5'}
+            strokeWidth={1.85}
+            aria-hidden="true"
+          />
+        ) : (
+          <span aria-hidden="true" className={cn('text-xs font-bold tracking-tight', card && 'absolute bottom-1 right-1.5')}>
+            {getMonogram(displayName)}
+          </span>
+        )}
+      </div>
+    )
+  }
+
+  if (image) {
+    return (
+      <div
+        role="img"
+        aria-label={displayName}
         className={cn(
           'relative inline-flex shrink-0 items-center justify-center overflow-hidden select-none',
           sizeToken.imageBox,
@@ -122,30 +198,14 @@ export function BankLogo({ name, className = '', size = 'md' }: BankLogoProps) {
           className
         )}
       >
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img
-          src={resolved.src}
-          alt={displayName}
-          loading="lazy"
-          draggable={false}
-          onError={() => setFailedSrc(resolved.src)}
-          className="h-full w-full object-contain select-none"
-        />
+        {image}
       </div>
     )
   }
 
-  if (resolved.kind === 'icon') {
-    const isCard = resolved.variant === 'card'
-    const isVoucher = resolved.variant === 'voucher'
-    const Icon =
-      resolved.variant === 'cash'
-        ? Banknote
-        : resolved.variant === 'investment'
-          ? TrendingUp
-          : resolved.variant === 'voucher'
-            ? Ticket
-            : CreditCard
+  if (Icon) {
+    const isCard = icon === 'card'
+    const isVoucher = icon === 'voucher'
 
     return (
       <div

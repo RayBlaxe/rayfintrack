@@ -16,6 +16,7 @@ import {
 } from '@/types'
 import { getStartOfMonth, getEndOfMonth } from '@/lib/formatters'
 import {
+  BALANCE_ADJUSTMENT_CATEGORY,
   BALANCE_ADJUSTMENT_MARKER,
   billDefaultTransactionCategory,
   isBalanceAdjustment,
@@ -260,7 +261,7 @@ export async function fetchExpenseTotalsByMonth(
   for (let from = 0; from < MAX_ROWS; from += PAGE_SIZE) {
     const { data, error } = await sb
       .from('transactions')
-      .select('amount, transaction_date, raw_prompt')
+      .select('amount, transaction_date, category, raw_prompt')
       .eq('flow_type', 'EXPENSE')
       .gte('transaction_date', startDate)
       .lte('transaction_date', endDate)
@@ -319,7 +320,7 @@ export async function fetchDailyExpenses(
   const lastDay = new Date(year, month, 0).getDate()
   const endDate = `${year}-${String(month).padStart(2, '0')}-${String(lastDay).padStart(2, '0')}`
   const { data, error } = await sb
-    .from('transactions').select('transaction_date, amount, raw_prompt')
+    .from('transactions').select('transaction_date, amount, category, raw_prompt')
     .eq('flow_type', 'EXPENSE')
     .gte('transaction_date', startDate)
     .lte('transaction_date', endDate)
@@ -463,7 +464,10 @@ export async function deleteAccount(id: string): Promise<void> {
 }
 
 /** Categories a balance correction is booked under. */
-export const RECONCILE_CATEGORY = { INCOME: 'Pemasukan', EXPENSE: 'Lainnya' } as const
+export const RECONCILE_CATEGORY = {
+  INCOME: BALANCE_ADJUSTMENT_CATEGORY,
+  EXPENSE: BALANCE_ADJUSTMENT_CATEGORY,
+} as const
 
 /**
  * Bring a wallet to its real balance by recording the difference as a

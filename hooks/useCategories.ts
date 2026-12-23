@@ -1,7 +1,13 @@
 'use client'
 
 import { useState, useEffect, useMemo, useCallback } from 'react'
-import { CATEGORY_EMOJI, CATEGORY_COLORS, NEEDS_CATEGORIES, WANTS_CATEGORIES } from '@/lib/constants'
+import {
+  CATEGORY_EMOJI,
+  CATEGORY_COLORS,
+  INTERNAL_CATEGORIES,
+  NEEDS_CATEGORIES,
+  WANTS_CATEGORIES,
+} from '@/lib/constants'
 import { friendlyTransactionError } from '@/lib/errorMessages'
 import { triggerRefresh } from '@/lib/realtimeEvents'
 
@@ -14,6 +20,11 @@ export interface AppCategory {
   budget_bucket: 'needs' | 'wants' | 'savings'
   is_custom: boolean
 }
+
+// Every mounted useCategories() holds its own copy (the global add-transaction
+// form among them), so a change made through one has to reload them all.
+const reloaders = new Set<() => Promise<void>>()
+const reloadAll = () => Promise.all([...reloaders].map((reload) => reload()))
 
 export function useCategories() {
   const [customCategories, setCustomCategories] = useState<AppCategory[]>([])
@@ -48,6 +59,10 @@ export function useCategories() {
 
   useEffect(() => {
     fetchCategories()
+    reloaders.add(fetchCategories)
+    return () => {
+      reloaders.delete(fetchCategories)
+    }
   }, [fetchCategories])
 
   const categories = useMemo<AppCategory[]>(() => {
@@ -65,7 +80,7 @@ export function useCategories() {
     const customNames = new Set(customCategories.map(c => c.name))
     const filteredDefaults = defaultList.filter(d => !customNames.has(d.name))
 
-    return [...filteredDefaults, ...customCategories]
+    return [...filteredDefaults, ...customCategories].filter(c => !INTERNAL_CATEGORIES.includes(c.name))
   }, [customCategories])
 
   const categoryNames = useMemo(() => categories.map(c => c.name), [categories])
@@ -103,7 +118,7 @@ export function useCategories() {
     })
     const data = await res.json()
     if (!res.ok) throw new Error(data.error || 'Gagal menyimpan kategori')
-    await fetchCategories()
+    await reloadAll()
     triggerRefresh()
     return data.category
   }
@@ -112,7 +127,7 @@ export function useCategories() {
     const url = id ? `/api/user/categories?id=${encodeURIComponent(id)}` : `/api/user/categories?name=${encodeURIComponent(name)}`
     const res = await fetch(url, { method: 'DELETE' })
     if (!res.ok) throw new Error('Gagal menghapus kategori')
-    await fetchCategories()
+    await reloadAll()
     triggerRefresh()
   }
 

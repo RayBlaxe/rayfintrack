@@ -3,6 +3,7 @@
 import React, { useMemo, useState } from 'react'
 import { RotateCcw, Search, SlidersHorizontal, X } from 'lucide-react'
 import { Account, Transaction } from '@/types'
+import { INTERNAL_CATEGORIES } from '@/lib/constants'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import { Sheet, SheetContent } from '@/components/ui/sheet'
@@ -72,7 +73,10 @@ export function TransactionFilterBar({
   const selects = useMemo<SelectConfig[]>(() => {
     // The selected value stays listed even when this month has no such rows,
     // so the control never claims "Semua" while a filter is on.
-    const categories = uniqueSorted([...transactions.map((t) => t.category), filters.category])
+    const categories = uniqueSorted([
+      ...transactions.map((t) => t.category).filter((name) => !INTERNAL_CATEGORIES.includes(name)),
+      filters.category,
+    ])
     // Wallets owned by the user + any legacy account name still present in the
     // month's transactions (so orphaned rows remain filterable).
     const wallets = uniqueSorted([

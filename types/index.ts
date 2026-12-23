@@ -70,6 +70,8 @@ export interface DashboardMetrics {
   safeToSpendDaily: number | null
   /** How far spending + unpaid bills exceed the monthly budget (0 when within it). */
   overBudgetAmount: number
+  /** Spending + unpaid bills use up the monthly budget exactly: nothing left, not over. */
+  budgetExhausted: boolean
   unpaidBillsThisMonth: number
 }
 

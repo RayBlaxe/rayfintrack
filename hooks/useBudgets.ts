@@ -34,7 +34,8 @@ export function useBudgets(date: Date) {
 
       const enriched: BudgetWithSpending[] = rawBudgets.map((b) => {
         const spent = spending[b.category] ?? 0
-        const remaining = b.limit_amount - spent
+        // In cents, so a summed float can't turn "exactly at the limit" into over it.
+        const remaining = Math.round((b.limit_amount - spent) * 100) / 100
         const pct = b.limit_amount > 0 ? (spent / b.limit_amount) * 100 : 0
         return { ...b, spent, remaining, pct }
       })

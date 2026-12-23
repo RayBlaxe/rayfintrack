@@ -4,7 +4,7 @@ import { useId, useMemo, useState } from 'react'
 import Link from 'next/link'
 import { ChevronDown } from 'lucide-react'
 import type { FlowType } from '@/types'
-import { ACCOUNT_LABELS, ACCOUNT_LOGOS, MAX_TRANSACTION_AMOUNT } from '@/lib/constants'
+import { ACCOUNT_LABELS, ACCOUNT_LOGOS, CATEGORY_EMOJI, MAX_TRANSACTION_AMOUNT } from '@/lib/constants'
 import { defaultCategoryForFlow, isCategoryAllowedForFlow } from '@/lib/categoryBuckets'
 import { extractDigits, formatAmountInput, formatDayLabel, formatRupiah } from '@/lib/formatters'
 import { cn } from '@/lib/utils'
@@ -204,7 +204,7 @@ export function TransactionFormFields({
             ))}
             {category && !isListed && (
               <option value={category}>
-                {currentCategory?.emoji ?? '📦'} {category}
+                {currentCategory?.emoji ?? CATEGORY_EMOJI[category] ?? '📦'} {category}
               </option>
             )}
           </select>

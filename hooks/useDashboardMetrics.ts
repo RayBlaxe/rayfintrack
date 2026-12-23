@@ -40,8 +40,10 @@ export function useDashboardMetrics(
     // is the overbudget signal. Without a budget: liquid cash spread over the
     // remaining days (bills not subtracted; the hero says so).
     const hasBudget = totalBudgetThisMonth > 0
-    const budgetBalance = totalBudgetThisMonth - totalExpenseThisMonth - reservedBills
+    // In cents, so a summed float can't turn "nothing left" into overbudget.
+    const budgetBalance = Math.round((totalBudgetThisMonth - totalExpenseThisMonth - reservedBills) * 100) / 100
     const overBudgetAmount = hasBudget ? Math.max(-budgetBalance, 0) : 0
+    const budgetExhausted = hasBudget && budgetBalance === 0
     const safeToSpendDaily =
       (hasBudget ? budgetBalance : Math.max(liquidAssets, 0)) / daysRemainingInMonth
 
@@ -57,6 +59,7 @@ export function useDashboardMetrics(
       daysRemainingInMonth,
       safeToSpendDaily,
       overBudgetAmount,
+      budgetExhausted,
       unpaidBillsThisMonth: reservedBills,
     }
   }, [accounts, budgets, transactions, date, assets, unpaidBillsThisMonth])

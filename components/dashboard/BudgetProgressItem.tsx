@@ -14,8 +14,9 @@ interface Props {
 /** One category budget as a list row that opens its edit form. Render inside a <ul>. */
 export function BudgetProgressItem({ budget, emoji, onClick }: Props) {
   const { category, spent, limit_amount: limit, remaining, pct } = budget
-  const isOver = pct >= 100
-  const isWarning = pct >= 80 && pct < 100
+  const isOver = remaining < 0
+  const isSpent = remaining === 0
+  const isWarning = !isOver && (isSpent || pct >= 80)
 
   return (
     <li>
@@ -30,9 +31,16 @@ export function BudgetProgressItem({ budget, emoji, onClick }: Props) {
             <span className="truncate font-medium">{category}</span>
           </span>
           <span
-            className={cn('shrink-0 font-semibold tabular-nums', isOver ? 'text-expense' : 'text-foreground')}
+            className={cn(
+              'shrink-0 font-semibold tabular-nums',
+              isOver ? 'text-expense' : isSpent ? 'text-warning' : 'text-foreground'
+            )}
           >
-            {remaining >= 0 ? `Sisa ${formatRupiah(remaining)}` : `Lewat ${formatRupiah(-remaining)}`}
+            {isOver
+              ? `Lewat ${formatRupiah(-remaining)}`
+              : isSpent
+              ? 'Anggaran habis'
+              : `Sisa ${formatRupiah(remaining)}`}
           </span>
         </span>
         <Meter
