@@ -410,7 +410,7 @@ export function AdvisorChat() {
       </div>
 
       {/* Message list */}
-      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-5 md:px-5">
+      <div className="relative min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-5 md:px-5">
         <div role="log" aria-label="Percakapan" aria-busy={isSyncing} className="mx-auto w-full max-w-2xl space-y-6">
           {isSyncing && (
             <div aria-label="Memuat riwayat chat" className="space-y-6">
