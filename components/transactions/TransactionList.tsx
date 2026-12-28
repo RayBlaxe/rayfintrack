@@ -249,7 +249,7 @@ export function TransactionList({
                           <span className="block truncate text-sm font-medium text-foreground">{txTitle(txn)}</span>
                           <span className="sr-only">{txn.category}</span>
                           <span className="mt-0.5 block truncate text-xs tabular-nums text-muted-foreground">
-                            {[walletLabel(txn), when].filter(Boolean).join(' · ')}
+                            {[txn.subcategory, walletLabel(txn), when].filter(Boolean).join(' · ')}
                           </span>
                         </span>
                         <Amount txn={txn} className="shrink-0" />

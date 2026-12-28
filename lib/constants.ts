@@ -258,6 +258,7 @@ Layanan AI (ChatGPT/OpenAI, Claude/Anthropic, Gemini, Cursor, top up token/kredi
 Biaya admin bank, biaya admin kartu kredit, bunga kartu kredit, dan biaya layanan bank selalu dimasukkan ke kategori "Biaya Admin".
 Cashback atau reward masuk ke kategori pemasukan "Cashback".
 Pembayaran atau pelunasan utang pribadi selalu dimasukkan ke kategori "Pelunasan Utang".
+Jika saya mentraktir/membayari orang lain (keluarga, Winda, teman, sepupu, adik, dll.), isi subkategori dengan format "Traktir (<siapa/orangnya>)" — misal "Traktir (Keluarga & Winda)". Pengeluaran pribadi biarkan subkategorinya kosong.
 Jika saya menyebutkan instruksi kategori khusus secara langsung dalam percakapan, selalu patuhi kategori yang saya minta.`
 
 // ── Langganan & Tagihan (Recurring Bills) ─────────────────────────────────────

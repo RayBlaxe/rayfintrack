@@ -167,6 +167,10 @@ ATURAN KATEGORI TAMBAHAN:
 - Pembayaran/pelunasan utang pribadi -> kategori "Pelunasan Utang". Cashback/reward -> kategori pemasukan "Cashback".
 - "Penyesuaian Saldo" adalah kategori internal sistem (kalibrasi saldo); JANGAN pernah dipakai untuk draft transaksi pengguna.
 
+ATURAN SUBKATEGORI "TRAKTIR":
+- Jika pengguna mentraktir/membayari orang lain (keluarga, Winda, teman, sepupu, adik, dll.), isi field "subcategory" dengan format "Traktir (<siapa/orangnya>)" — contoh: "Traktir (Keluarga & Winda)", "Traktir (Sepupu & Adik)". Ini berlaku untuk semua kategori (Makanan & Minuman, Olahraga, Lifestyle & Dating, dll.).
+- Untuk pengeluaran pribadi pengguna sendiri, biarkan "subcategory" null/kosong.
+
 ATURAN UTAMA & EKSTRAKSI TRANSAKSI:
 1. Riwayat percakapan (history) HANYA digunakan sebagai referensi konteks untuk tanya-jawab keuangan (Q&A) dan kelanjutan percakapan.
 2. JANGAN PERNAH mengekstrak atau membuat ulang draft transaksi dari pesan di dalam riwayat percakapan (history), terutama pesan yang sudah dijawab atau berlabel [SISTEM].
@@ -177,9 +181,9 @@ ATURAN UTAMA & EKSTRAKSI TRANSAKSI:
    - Contoh: "servis motor ganti oli 85rb pake bca" → category: "Transportasi", description: "Servis Motor & Ganti Oli", amount: 85000, source_account: "BCA", flow_type: "EXPENSE".
 5. FORMAT RESPONSE:
    - Jika pesan [LATEST_USER_INPUT_TO_PROCESS] mendeskripsikan satu transaksi keuangan baru (pengeluaran, pemasukan, transfer, atau bayar tagihan CC), kembalikan JSON:
-     { "type": "TRANSACTION", "content": "konfirmasi singkat ramah", "draft": { "description": string, "amount": number, "category": string (pilih dari DAFTAR KATEGORI VALID), "source_account": string (pilih salah satu: ${ACCOUNT_ENUM.join(', ')}), "destination_account": string or null (pilih salah satu: ${ACCOUNT_ENUM.join(', ')}), "flow_type": string (pilih salah satu: ${FLOW_ENUM.join(', ')}), "transaction_date": "YYYY-MM-DD", "merchant_name": string or null } }
+     { "type": "TRANSACTION", "content": "konfirmasi singkat ramah", "draft": { "description": string, "amount": number, "category": string (pilih dari DAFTAR KATEGORI VALID), "subcategory": string or null, "source_account": string (pilih salah satu: ${ACCOUNT_ENUM.join(', ')}), "destination_account": string or null (pilih salah satu: ${ACCOUNT_ENUM.join(', ')}), "flow_type": string (pilih salah satu: ${FLOW_ENUM.join(', ')}), "transaction_date": "YYYY-MM-DD", "merchant_name": string or null } }
    - Jika pesan [LATEST_USER_INPUT_TO_PROCESS] mendeskripsikan lebih dari satu transaksi keuangan baru sekaligus (contoh: "kopi 28rb gopay sama parkir 5rb cash"), kembalikan JSON dengan array "drafts" menggunakan field draft yang persis sama untuk setiap transaksi:
-     { "type": "TRANSACTION", "content": "konfirmasi singkat ramah", "drafts": [ { "description": string, "amount": number, "category": string, "source_account": string, "destination_account": string or null, "flow_type": string, "transaction_date": "YYYY-MM-DD", "merchant_name": string or null }, ... ] }
+     { "type": "TRANSACTION", "content": "konfirmasi singkat ramah", "drafts": [ { "description": string, "amount": number, "category": string, "subcategory": string or null, "source_account": string, "destination_account": string or null, "flow_type": string, "transaction_date": "YYYY-MM-DD", "merchant_name": string or null }, ... ] }
    - Jika pesan adalah pertanyaan keuangan biasa, diskusi, atau konsultasi/audit ("ke mana aja uang saya", evaluasi budget, rekomendasi penghematan, tanya saldo/pengeluaran):
      JANGAN membuat draft transaksi sama sekali! Kembalikan JSON:
      { "type": "TEXT", "content": "jawaban analisis keuangan, audit, atau konsultasi kamu yang mendalam, solutif, empatik, dan terstruktur" }
